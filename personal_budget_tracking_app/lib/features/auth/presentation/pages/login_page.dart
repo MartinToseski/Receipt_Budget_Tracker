@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
-import '../../../expense_input/presentation/pages/create_expense_page.dart';
 import 'registration_page.dart';
+import '../../../expense_input/presentation/pages/expense_list_page.dart';
 
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key});
@@ -61,14 +61,6 @@ class LoginPage extends StatelessWidget {
                     prefixIcon: Icons.lock_outline,
                   ),
 
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () {},
-                      child: const Text('Forgot password?'),
-                    ),
-                  ),
-
                   const SizedBox(height: 12),
 
                   AppButton(
@@ -77,7 +69,7 @@ class LoginPage extends StatelessWidget {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const CreateExpensePage(),
+                          builder: (_) => const ExpenseListPage(),
                         ),
                       );
                     },
