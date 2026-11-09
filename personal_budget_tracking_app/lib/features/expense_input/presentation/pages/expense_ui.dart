@@ -1,0 +1,617 @@
+import 'package:flutter/material.dart';
+
+/// Shared colours, helpers and small widgets used by the expense pages.
+/// Text inputs and buttons come from core/widgets (AppTextField, AppButton);
+/// this file only holds the pieces those two widgets don't cover.
+
+class ExpenseColors {
+  ExpenseColors._();
+
+  static const green = Color(0xFF08785C);
+  static const greenSoft = Color(0xFFE3F2EB);
+  static const dark = Color(0xFF17231F);
+  static const label = Color(0xFF34443D); // same as AppTextField label
+  static const muted = Color(0xFF718078);
+  static const hint = Color(0xFF9AA59F);
+  static const border = Color(0xFFE2E9E5);
+  static const divider = Color(0xFFEDF0EE);
+  static const danger = Color(0xFFD14343);
+  static const dangerSoft = Color(0xFFFDECEC);
+  static const amber = Color(0xFFB07100);
+  static const amberSoft = Color(0xFFFFF6E3);
+}
+
+/// Same label style AppTextField uses, so custom fields line up with it.
+const appFieldLabelStyle = TextStyle(
+  color: ExpenseColors.label,
+  fontWeight: FontWeight.w600,
+  fontSize: 14,
+);
+
+/// One line on a receipt / one item inside an expense.
+class ReceiptLineItem {
+  final String name;
+  final String detail; // e.g. "2 × €1.19" or "0.82 kg × €8.99"
+  final double amount;
+  final String? category;
+
+  /// true for an aggregated row such as "Other items · 6 items".
+  final bool isSummary;
+
+  const ReceiptLineItem({
+    required this.name,
+    required this.detail,
+    required this.amount,
+    this.category,
+    this.isSummary = false,
+  });
+}
+
+const demoCategories = [
+  'Groceries',
+  'Transport',
+  'Subscription',
+  'Housing',
+  'Eating out',
+  'Health',
+];
+
+/// Extra demo details for the sample expenses on the list page, so the
+/// details and edit pages show items without changing expense_list_page.dart.
+class DemoExpenseExtras {
+  final String time;
+  final String location;
+  final String source;
+  final List<ReceiptLineItem> items;
+
+  const DemoExpenseExtras({
+    required this.time,
+    required this.location,
+    required this.source,
+    required this.items,
+  });
+}
+
+const demoExpenseExtras = <String, DemoExpenseExtras>{
+  'Maxima': DemoExpenseExtras(
+    time: '12:41',
+    location: 'Savanorių pr.',
+    source: 'Scanned receipt',
+    items: [
+      ReceiptLineItem(name: 'Milk 2.5% 1 L', detail: '2 × €1.19', amount: 2.38, category: 'Groceries'),
+      ReceiptLineItem(name: 'Chicken fillet', detail: '0.82 kg × €8.99', amount: 7.37, category: 'Groceries'),
+      ReceiptLineItem(name: 'Dish soap', detail: '1 × €2.49', amount: 2.49, category: 'Housing'),
+      ReceiptLineItem(name: 'Other items', detail: '6 items', amount: 21.93, isSummary: true),
+    ],
+  ),
+  'Caffeine': DemoExpenseExtras(
+    time: '08:15',
+    location: 'Laisvės al.',
+    source: 'Added manually',
+    items: [
+      ReceiptLineItem(name: 'Flat white', detail: '1 × €3.90', amount: 3.90),
+    ],
+  ),
+  'Bolt': DemoExpenseExtras(
+    time: '18:20',
+    location: 'Kaunas',
+    source: 'Added manually',
+    items: [
+      ReceiptLineItem(name: 'Ride', detail: '4.2 km', amount: 6.40, category: 'Transport'),
+    ],
+  ),
+  'Spotify': DemoExpenseExtras(
+    time: '09:00',
+    location: 'Online',
+    source: 'Recurring expense',
+    items: [
+      ReceiptLineItem(name: 'Premium Individual', detail: '1 month', amount: 10.99, category: 'Subscription'),
+    ],
+  ),
+  'Lidl': DemoExpenseExtras(
+    time: '17:05',
+    location: 'Pramonės pr.',
+    source: 'Scanned receipt',
+    items: [
+      ReceiptLineItem(name: 'Pasta', detail: '2 × €1.49', amount: 2.98, category: 'Groceries'),
+      ReceiptLineItem(name: 'Tomatoes', detail: '0.95 kg × €2.99', amount: 2.84, category: 'Groceries'),
+      ReceiptLineItem(name: 'Laundry detergent', detail: '1 × €8.99', amount: 8.99, category: 'Housing'),
+      ReceiptLineItem(name: 'Other items', detail: '4 items', amount: 6.72, isSummary: true),
+    ],
+  ),
+};
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+String formatEuro(double amount) => '€${amount.toStringAsFixed(2)}';
+
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+String formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+
+String formatDateWithToday(DateTime d) {
+  final now = DateTime.now();
+  final isToday = d.year == now.year && d.month == now.month && d.day == now.day;
+  return isToday ? 'Today, ${formatDate(d)}' : formatDate(d);
+}
+
+/// Turns the list page's "Today" / "Yesterday" labels into a date.
+DateTime dateForLabel(String label) {
+  final now = DateTime.now();
+  return label == 'Yesterday' ? now.subtract(const Duration(days: 1)) : now;
+}
+
+/// Category the demo "Auto" button assigns to an uncategorised expense.
+String suggestedCategoryFor(String merchant) {
+  switch (merchant) {
+    case 'Caffeine':
+      return 'Eating out';
+    case 'Bolt':
+      return 'Transport';
+    default:
+      return 'Groceries';
+  }
+}
+
+void showDemoSnackBar(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// Closes the current page and shows a demo message on the previous one.
+void closeWithDemoMessage(BuildContext context, String message) {
+  final messenger = ScaffoldMessenger.of(context);
+  Navigator.pop(context);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+Future<DateTime?> pickExpenseDate(BuildContext context, DateTime initial) {
+  final now = DateTime.now();
+  return showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: DateTime(now.year - 2),
+    lastDate: now,
+  );
+}
+
+Future<String?> showCategoryPicker(BuildContext context, {String? current}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(
+              'Choose category',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+          for (final category in demoCategories)
+            ListTile(
+              title: Align(
+                alignment: Alignment.centerLeft,
+                child: CategoryPill(category),
+              ),
+              trailing: category == current
+                  ? const Icon(Icons.check, color: ExpenseColors.green)
+                  : null,
+              onTap: () => Navigator.pop(sheetContext, category),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+}
+
+/// App bar matching the existing pages (transparent, theme back button).
+PreferredSizeWidget expenseAppBar({
+  required Widget title,
+  List<Widget>? actions,
+  double? toolbarHeight,
+}) {
+  return AppBar(
+    backgroundColor: Colors.transparent,
+    surfaceTintColor: Colors.transparent,
+    scrolledUnderElevation: 0,
+    toolbarHeight: toolbarHeight,
+    centerTitle: false,
+    title: title,
+    actions: [...?actions, const SizedBox(width: 8)],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Widgets
+// ---------------------------------------------------------------------------
+
+class SaveTextButton extends StatelessWidget {
+  const SaveTextButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: onPressed,
+      child: const Text(
+        'Save',
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+/// Gives every AppTextField / AppPickerField below it the white rounded
+/// "bubble" look, without changing AppTextField or the global app theme.
+class BubbleInputTheme extends StatelessWidget {
+  const BubbleInputTheme({super.key, required this.child});
+
+  final Widget child;
+
+  static OutlineInputBorder _border(Color color, [double width = 1]) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: color, width: width),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Theme(
+      data: theme.copyWith(
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          hintStyle: const TextStyle(color: ExpenseColors.hint),
+          prefixIconColor: ExpenseColors.muted,
+          suffixIconColor: ExpenseColors.muted,
+          border: _border(ExpenseColors.border),
+          enabledBorder: _border(ExpenseColors.border),
+          focusedBorder: _border(ExpenseColors.green, 1.5),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Tappable field (date, category) that looks exactly like AppTextField:
+/// same label style and the same theme InputDecoration, but opens a picker.
+class AppPickerField extends StatelessWidget {
+  const AppPickerField({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.value,
+    this.hint,
+    this.prefixIcon,
+    this.child,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final String? value;
+  final String? hint;
+  final IconData? prefixIcon;
+
+  /// Custom content instead of [value] (e.g. a category pill).
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = child ??
+        (value == null
+            ? null
+            : Text(value!, style: Theme.of(context).textTheme.bodyLarge));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: appFieldLabelStyle),
+        const SizedBox(height: 8),
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: InputDecorator(
+            isEmpty: content == null,
+            decoration: InputDecoration(
+              hintText: hint,
+              prefixIcon: prefixIcon == null ? null : Icon(prefixIcon),
+              suffixIcon: const Icon(Icons.keyboard_arrow_down),
+            ),
+            child: content,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Section label ("Items (optional)") styled like the AppTextField labels.
+class FieldLabel extends StatelessWidget {
+  const FieldLabel(this.text, {super.key, this.trailing});
+
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Expanded(child: Text(text, style: appFieldLabelStyle)),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
+}
+
+class CategoryPill extends StatelessWidget {
+  const CategoryPill(this.category, {super.key});
+
+  final String category;
+
+  static (Color, Color) colorsFor(String category) {
+    switch (category) {
+      case 'Groceries':
+        return (const Color(0xFFDCEDE5), const Color(0xFF08785C));
+      case 'Transport':
+        return (const Color(0xFFE1EAF4), const Color(0xFF3170BE));
+      case 'Subscription':
+        return (const Color(0xFFECE3F7), const Color(0xFF7D45C2));
+      case 'Needs a category':
+        return (const Color(0xFFFFF3DC), const Color(0xFFAD6800));
+      default:
+        return (const Color(0xFFE8ECE9), const Color(0xFF53615B));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (background, foreground) = colorsFor(category);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5,
+            height: 5,
+            decoration: BoxDecoration(color: foreground, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            category,
+            style: TextStyle(
+              color: foreground,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AddItemButton extends StatelessWidget {
+  const AddItemButton({super.key, required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(6),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Text(
+          '+ Add item',
+          style: TextStyle(
+            color: ExpenseColors.green,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Big centred "€0.00" amount input.
+class AmountInput extends StatefulWidget {
+  const AmountInput({super.key, this.initialAmount});
+
+  final double? initialAmount;
+
+  @override
+  State<AmountInput> createState() => _AmountInputState();
+}
+
+class _AmountInputState extends State<AmountInput> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialAmount?.toStringAsFixed(2) ?? '',
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEmpty = _controller.text.isEmpty;
+    final style = TextStyle(
+      fontSize: 42,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -1,
+      color: isEmpty ? ExpenseColors.hint : ExpenseColors.dark,
+    );
+
+    return Column(
+      children: [
+        const Text(
+          'Amount',
+          style: TextStyle(fontSize: 12, color: ExpenseColors.muted),
+        ),
+        const SizedBox(height: 2),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text('€', style: style),
+            IntrinsicWidth(
+              child: TextField(
+                controller: _controller,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: style,
+                decoration: InputDecoration.collapsed(
+                  hintText: '0.00',
+                  hintStyle: style,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class EditableItemTile extends StatelessWidget {
+  const EditableItemTile({super.key, required this.item, this.onRemove});
+
+  final ReceiptLineItem item;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: ExpenseColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.name,
+                  style: const TextStyle(
+                    color: ExpenseColors.dark,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.detail,
+                  style: const TextStyle(color: ExpenseColors.muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            formatEuro(item.amount),
+            style: const TextStyle(
+              color: ExpenseColors.dark,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          IconButton(
+            onPressed: onRemove,
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close, size: 18, color: ExpenseColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class RecurringToggleCard extends StatelessWidget {
+  const RecurringToggleCard({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: ExpenseColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.repeat, color: ExpenseColors.green, size: 20),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Recurring expense',
+                  style: TextStyle(
+                    color: ExpenseColors.dark,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: 2),
+                Text(
+                  'Repeat monthly from this date',
+                  style: TextStyle(color: ExpenseColors.muted, fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+          Switch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
