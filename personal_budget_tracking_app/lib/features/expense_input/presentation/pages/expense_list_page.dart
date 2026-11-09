@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../categories/presentation/pages/categories_page.dart';
 import 'create_expense_page.dart';
 import '../../../insights/presentation/pages/insights_page.dart';
 import 'scan_receipt_page.dart';
@@ -55,7 +56,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
     ),
     ExpenseItem(
       merchant: 'Spotify',
-      category: 'Subscription',
+      category: 'Subscriptions',
       dateLabel: 'Yesterday',
       amount: 10.99,
       icon: Icons.music_note_outlined,
@@ -424,7 +425,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                       ),
                     ),
                   ),
-                  ...['Groceries', 'Transport', 'Subscription', 'Needs a category']
+                  ...['Groceries', 'Transport', 'Subscriptions', 'Needs a category']
                       .map(
                     (category) => ListTile(
                       title: Text(category),
@@ -575,7 +576,10 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           _navItem(Icons.receipt_long_outlined, 'Expenses', active: true),
-          _navItem(Icons.sell_outlined, 'Categories'),
+          InkWell(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CategoriesPage())),
+            child: _navItem(Icons.sell_outlined, 'Categories'),
+          ),
           GestureDetector(
             onTap: openReceiptScanner,
             child: Container(

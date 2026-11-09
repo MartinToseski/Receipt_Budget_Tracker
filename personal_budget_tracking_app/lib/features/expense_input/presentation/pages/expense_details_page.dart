@@ -96,7 +96,14 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   ExpenseItem get e => widget.expense;
 
   Future<void> _changeCategory() async {
-    final picked = await showCategoryPicker(context, current: _category);
+    final picked = await showCategoryPicker(
+      context,
+      current: _category,
+      subtitle: _category == null
+          ? '${e.merchant} · ${formatEuro(e.amount)} · couldn’t be sorted automatically'
+          : null,
+      suggested: e.needsCategory ? suggestedCategoryFor(e.merchant) : null,
+    );
     if (picked == null) return;
     setState(() {
       _category = picked;
@@ -112,7 +119,12 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
       _category = category;
       _auto = true;
     });
-    showDemoSnackBar(context, 'Category assigned automatically: $category');
+    showCategorisedToast(
+      ScaffoldMessenger.of(context),
+      category: category,
+      detail: '${e.merchant} · ${formatEuro(e.amount)} sorted automatically',
+      onChange: _changeCategory,
+    );
   }
 
   void _openEdit() {
@@ -216,7 +228,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CategoryPill(_category ?? 'Needs a category'),
+            CategoryPill(_category ?? 'Uncategorised'),
             const SizedBox(width: 6),
             _AutoButton(active: _auto, onTap: _applyAutoCategory),
           ],

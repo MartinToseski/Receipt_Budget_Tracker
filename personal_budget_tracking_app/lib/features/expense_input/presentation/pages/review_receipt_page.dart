@@ -57,14 +57,28 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
 
   void _save() {
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     // Close the review page and the scanner behind it.
-    Navigator.of(context)
+    navigator
       ..pop()
       ..pop();
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Visual demo only — receipt is not saved.'),
-      ),
+    // 16 Auto-categorised toast (demo: the receipt is not really saved).
+    final detail =
+        '${_merchantController.text} · €${_totalController.text} sorted automatically';
+    showCategorisedToast(
+      messenger,
+      category: 'Groceries',
+      detail: detail,
+      onChange: () async {
+        // The review page is gone; open the picker from the page now shown.
+        final picked = await showCategoryPicker(
+          navigator.overlay!.context,
+          current: 'Groceries',
+        );
+        if (picked != null) {
+          showCategorisedToast(messenger, category: picked, detail: detail);
+        }
+      },
     );
   }
 

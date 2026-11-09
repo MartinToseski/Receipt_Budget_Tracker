@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_button.dart';
+import '../../../categories/category_store.dart';
+import '../../../categories/presentation/pages/categories_page.dart';
+
 /// Shared colours, helpers and small widgets used by the expense pages.
 /// Text inputs and buttons come from core/widgets (AppTextField, AppButton);
 /// this file only holds the pieces those two widgets don't cover.
@@ -46,15 +50,6 @@ class ReceiptLineItem {
     this.isSummary = false,
   });
 }
-
-const demoCategories = [
-  'Groceries',
-  'Transport',
-  'Subscription',
-  'Housing',
-  'Eating out',
-  'Health',
-];
 
 /// Extra demo details for the sample expenses on the list page, so the
 /// details and edit pages show items without changing expense_list_page.dart.
@@ -105,7 +100,7 @@ const demoExpenseExtras = <String, DemoExpenseExtras>{
     location: 'Online',
     source: 'Recurring expense',
     items: [
-      ReceiptLineItem(name: 'Premium Individual', detail: '1 month', amount: 10.99, category: 'Subscription'),
+      ReceiptLineItem(name: 'Premium Individual', detail: '1 month', amount: 10.99, category: 'Subscriptions'),
     ],
   ),
   'Lidl': DemoExpenseExtras(
@@ -150,7 +145,7 @@ DateTime dateForLabel(String label) {
 String suggestedCategoryFor(String merchant) {
   switch (merchant) {
     case 'Caffeine':
-      return 'Eating out';
+      return 'Coffee';
     case 'Bolt':
       return 'Transport';
     default:
@@ -183,38 +178,262 @@ Future<DateTime?> pickExpenseDate(BuildContext context, DateTime initial) {
   );
 }
 
-Future<String?> showCategoryPicker(BuildContext context, {String? current}) {
+/// 15 Choose / assign a category. Returns the chosen category name.
+Future<String?> showCategoryPicker(
+  BuildContext context, {
+  String? current,
+  String? subtitle,
+  String? suggested,
+}) {
   return showModalBottomSheet<String>(
     context: context,
+    isScrollControlled: true,
     showDragHandle: true,
-    builder: (sheetContext) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Text(
-              'Choose category',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-          ),
-          for (final category in demoCategories)
-            ListTile(
-              title: Align(
-                alignment: Alignment.centerLeft,
-                child: CategoryPill(category),
-              ),
-              trailing: category == current
-                  ? const Icon(Icons.check, color: ExpenseColors.green)
-                  : null,
-              onTap: () => Navigator.pop(sheetContext, category),
-            ),
-          const SizedBox(height: 8),
-        ],
-      ),
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+    ),
+    builder: (_) => _CategoryPickerSheet(
+      initial: current ?? suggested,
+      subtitle: subtitle,
+      suggested: suggested,
     ),
   );
+}
+
+class _CategoryPickerSheet extends StatefulWidget {
+  const _CategoryPickerSheet({this.initial, this.subtitle, this.suggested});
+
+  final String? initial;
+  final String? subtitle;
+  final String? suggested;
+
+  @override
+  State<_CategoryPickerSheet> createState() => _CategoryPickerSheetState();
+}
+
+class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
+  late String? _selected = widget.initial;
+
+  /// Suggested first, the default category last, the rest A–Z.
+  List<Category> get _ordered {
+    int rank(Category c) =>
+        c.name == widget.suggested ? 0 : (c.isDefault ? 2 : 1);
+    return [...CategoryStore.categories]..sort(
+      (a, b) => rank(a) != rank(b)
+          ? rank(a) - rank(b)
+          : a.name.compareTo(b.name),
+    );
+  }
+
+  Future<void> _createNew() async {
+    final created = await showCreateCategorySheet(context);
+    if (created != null && mounted) setState(() => _selected = created.name);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final categories = _ordered;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Choose category',
+                style: TextStyle(
+                  color: ExpenseColors.dark,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (widget.subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  widget.subtitle!,
+                  style: const TextStyle(color: ExpenseColors.muted, fontSize: 13),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: categories.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, color: ExpenseColors.border),
+                  itemBuilder: (_, i) {
+                    final category = categories[i];
+                    return InkWell(
+                      onTap: () => setState(() => _selected = category.name),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        child: Row(
+                          children: [
+                            CategoryIconTile(category, size: 38),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                category.name,
+                                style: const TextStyle(
+                                  color: ExpenseColors.dark,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            if (category.name == widget.suggested) ...[
+                              const _SuggestedBadge(),
+                              const SizedBox(width: 12),
+                            ],
+                            _RadioDot(selected: category.name == _selected),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _createNew,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Create new category'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: ExpenseColors.green,
+                    padding: EdgeInsets.zero,
+                    textStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              AppButton(
+                label: 'Assign',
+                onPressed: () => Navigator.pop(context, _selected),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SuggestedBadge extends StatelessWidget {
+  const _SuggestedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDDF2EA),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.auto_awesome, size: 12, color: ExpenseColors.green),
+          SizedBox(width: 6),
+          Text(
+            'Suggested',
+            style: TextStyle(
+              color: ExpenseColors.green,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RadioDot extends StatelessWidget {
+  const _RadioDot({required this.selected});
+
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: selected ? ExpenseColors.green : null,
+        border: selected
+            ? null
+            : Border.all(color: ExpenseColors.border, width: 2),
+      ),
+      child: selected
+          ? const Icon(Icons.check, size: 14, color: Colors.white)
+          : null,
+    );
+  }
+}
+
+/// 16 Auto-categorised toast: "Saved to Groceries · … · Change".
+void showCategorisedToast(
+  ScaffoldMessengerState messenger, {
+  required String category,
+  required String detail,
+  VoidCallback? onChange,
+}) {
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xFF1E2A26),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        content: Row(
+          children: [
+            const Icon(Icons.auto_awesome, size: 20, color: Color(0xFF7FE0B5)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Saved to $category',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    style: const TextStyle(color: Color(0xFFB9C6C1), fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        action: onChange == null
+            ? null
+            : SnackBarAction(
+                label: 'Change',
+                textColor: const Color(0xFF7FE0B5),
+                onPressed: onChange,
+              ),
+      ),
+    );
 }
 
 /// App bar matching the existing pages (transparent, theme back button).
@@ -371,18 +590,12 @@ class CategoryPill extends StatelessWidget {
   final String category;
 
   static (Color, Color) colorsFor(String category) {
-    switch (category) {
-      case 'Groceries':
-        return (const Color(0xFFDCEDE5), const Color(0xFF08785C));
-      case 'Transport':
-        return (const Color(0xFFE1EAF4), const Color(0xFF3170BE));
-      case 'Subscription':
-        return (const Color(0xFFECE3F7), const Color(0xFF7D45C2));
-      case 'Needs a category':
-        return (const Color(0xFFFFF3DC), const Color(0xFFAD6800));
-      default:
-        return (const Color(0xFFE8ECE9), const Color(0xFF53615B));
+    final stored = CategoryStore.byName(category);
+    if (stored != null) return (stored.softColor, stored.color);
+    if (category == 'Needs a category') {
+      return (const Color(0xFFFFF3DC), const Color(0xFFAD6800));
     }
+    return (const Color(0xFFE8ECE9), const Color(0xFF53615B));
   }
 
   @override
