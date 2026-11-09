@@ -2,7 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/user_profile_avatar.dart';
+import '../../../categories/presentation/pages/categories_page.dart';
+import '../../../expense_input/presentation/pages/expense_list_page.dart';
 import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
+import '../../../challenges/presentation/pages/challenges_page.dart';
 
 const _green = Color(0xFF08785C);
 const _muted = Color(0xFF74817B);
@@ -139,6 +143,10 @@ class _InsightsPageState extends State<InsightsPage> {
             }
           },
         ),
+        const Padding(
+          padding: EdgeInsets.only(right: 16),
+          child: UserProfileAvatar(),
+        ),
       ],
     ),
     body: Center(
@@ -246,24 +254,33 @@ class _InsightsPageState extends State<InsightsPage> {
           children:
               [
                     TextButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: () => Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ExpenseListPage()),
+                      ),
                       child: const Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.receipt_long_outlined),
-                          Text('Expenses', style: TextStyle(fontSize: 10)),
+                          Icon(Icons.receipt_long_outlined, color: _muted),
+                          Text('Expenses', style: TextStyle(fontSize: 10, color: _muted)),
                         ],
                       ),
                     ),
-                    const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.sell_outlined, color: _muted),
-                        Text(
-                          'Categories',
-                          style: TextStyle(fontSize: 10, color: _muted),
-                        ),
-                      ],
+                    TextButton(
+                      onPressed: () => Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (_) => const CategoriesPage()),
+                      ),
+                      child: const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.sell_outlined, color: _muted),
+                          Text(
+                            'Categories',
+                            style: TextStyle(fontSize: 10, color: _muted),
+                          ),
+                        ],
+                      ),
                     ),
                     IconButton.filled(
                       onPressed: () => Navigator.push(
@@ -284,15 +301,21 @@ class _InsightsPageState extends State<InsightsPage> {
                         ),
                       ],
                     ),
-                    const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.emoji_events_outlined, color: _muted),
-                        Text(
-                          'Challenges',
-                          style: TextStyle(fontSize: 10, color: _muted),
-                        ),
-                      ],
+                    TextButton(
+                      onPressed: () => Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ChallengesPage()),
+                      ),
+                      child: const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.emoji_events_outlined, color: _muted),
+                          Text(
+                            'Challenges',
+                            style: TextStyle(fontSize: 10, color: _muted),
+                          ),
+                        ],
+                      ),
                     ),
                   ]
                   .map(

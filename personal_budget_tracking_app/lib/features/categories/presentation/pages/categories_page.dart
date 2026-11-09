@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../../../core/widgets/user_profile_avatar.dart';
+import '../../../expense_input/presentation/pages/expense_list_page.dart';
 import '../../../expense_input/presentation/pages/expense_ui.dart';
 import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
 import '../../../insights/presentation/pages/insights_page.dart';
+import '../../../challenges/presentation/pages/challenges_page.dart';
 import '../../category_store.dart';
 
 const _mint = Color(0xFFDDF2EA);
@@ -77,6 +80,10 @@ class _CategoriesPageState extends State<CategoriesPage> {
               'Search is not connected in this UI demo.',
             ),
             icon: const Icon(Icons.search, color: ExpenseColors.dark),
+          ),
+          const Padding(
+            padding: EdgeInsets.only(right: 16),
+            child: UserProfileAvatar(),
           ),
         ],
       ),
@@ -325,7 +332,14 @@ class _BottomNav extends StatelessWidget {
           height: 76,
           child: Row(
             children: [
-              item(Icons.receipt_long_outlined, 'Expenses', onTap: () => Navigator.pop(context)),
+              item(
+                Icons.receipt_long_outlined,
+                'Expenses',
+                onTap: () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ExpenseListPage()),
+                ),
+              ),
               item(Icons.sell_outlined, 'Categories', active: true),
               Expanded(
                 child: Center(
@@ -361,7 +375,14 @@ class _BottomNav extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const InsightsPage()),
                 ),
               ),
-              item(Icons.emoji_events_outlined, 'Challenges'),
+              item(
+                Icons.emoji_events_outlined,
+                'Challenges',
+                onTap: () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ChallengesPage()),
+                ),
+              ),
             ],
           ),
         ),
