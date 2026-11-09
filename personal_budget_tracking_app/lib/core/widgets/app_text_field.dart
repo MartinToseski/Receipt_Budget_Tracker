@@ -11,6 +11,7 @@ class AppTextField extends StatelessWidget {
     this.prefixIcon,
     this.suffixIcon,
     this.maxLines = 1,
+    this.errorText,
   });
 
   final String label;
@@ -21,6 +22,9 @@ class AppTextField extends StatelessWidget {
   final IconData? prefixIcon;
   final Widget? suffixIcon;
   final int maxLines;
+
+  /// Shown under the field with a red border, e.g. a validation message.
+  final String? errorText;
 
   @override
   Widget build(BuildContext context) {
@@ -45,6 +49,7 @@ class AppTextField extends StatelessWidget {
             hintText: hint,
             prefixIcon: prefixIcon == null ? null : Icon(prefixIcon),
             suffixIcon: suffixIcon,
+            errorText: errorText,
           ),
         ),
       ],
