@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
+import '../../../challenges/presentation/pages/challenges_page.dart';
 
 const _green = Color(0xFF08785C);
 const _muted = Color(0xFF74817B);
@@ -284,15 +285,21 @@ class _InsightsPageState extends State<InsightsPage> {
                         ),
                       ],
                     ),
-                    const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.emoji_events_outlined, color: _muted),
-                        Text(
-                          'Challenges',
-                          style: TextStyle(fontSize: 10, color: _muted),
-                        ),
-                      ],
+                    TextButton(
+                      onPressed: () => Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ChallengesPage()),
+                      ),
+                      child: const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.emoji_events_outlined, color: _muted),
+                          Text(
+                            'Challenges',
+                            style: TextStyle(fontSize: 10, color: _muted),
+                          ),
+                        ],
+                      ),
                     ),
                   ]
                   .map(

@@ -5,6 +5,7 @@ import '../../../../core/widgets/app_text_field.dart';
 import '../../../expense_input/presentation/pages/expense_ui.dart';
 import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
 import '../../../insights/presentation/pages/insights_page.dart';
+import '../../../challenges/presentation/pages/challenges_page.dart';
 import '../../category_store.dart';
 
 const _mint = Color(0xFFDDF2EA);
@@ -361,7 +362,14 @@ class _BottomNav extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const InsightsPage()),
                 ),
               ),
-              item(Icons.emoji_events_outlined, 'Challenges'),
+              item(
+                Icons.emoji_events_outlined,
+                'Challenges',
+                onTap: () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(builder: (_) => const ChallengesPage()),
+                ),
+              ),
             ],
           ),
         ),

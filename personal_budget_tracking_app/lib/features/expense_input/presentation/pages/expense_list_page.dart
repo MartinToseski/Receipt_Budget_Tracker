@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../categories/presentation/pages/categories_page.dart';
+import '../../../challenges/presentation/pages/challenges_page.dart';
 import 'create_expense_page.dart';
 import '../../../insights/presentation/pages/insights_page.dart';
 import 'scan_receipt_page.dart';
@@ -607,7 +608,10 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const InsightsPage())),
             child: _navItem(Icons.bar_chart_outlined, 'Insights'),
           ),
-          _navItem(Icons.emoji_events_outlined, 'Challenges'),
+          InkWell(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChallengesPage())),
+            child: _navItem(Icons.emoji_events_outlined, 'Challenges'),
+          ),
         ],
       ),
     );
