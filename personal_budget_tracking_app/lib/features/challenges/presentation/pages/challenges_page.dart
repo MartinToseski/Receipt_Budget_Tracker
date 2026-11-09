@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/user_profile_avatar.dart';
+import '../../../expense_input/presentation/pages/expense_list_page.dart';
 import '../../../categories/presentation/pages/categories_page.dart';
 import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
 import '../../../insights/presentation/pages/insights_page.dart';
@@ -82,9 +84,15 @@ class _ChallengesPageState extends State<ChallengesPage> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  IconButton(
-                    onPressed: () {},
-                    icon: const Icon(Icons.search, color: dark, size: 26),
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: () {},
+                        icon: const Icon(Icons.search, color: dark, size: 26),
+                      ),
+                      const SizedBox(width: 4),
+                      const UserProfileAvatar(),
+                    ],
                   ),
                 ],
               ),
@@ -447,7 +455,10 @@ class _ChallengesPageState extends State<ChallengesPage> {
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           InkWell(
-            onTap: () => Navigator.popUntil(context, (route) => route.isFirst),
+            onTap: () => Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(builder: (_) => const ExpenseListPage()),
+                        ),
             child: _navItem(Icons.receipt_long_outlined, 'Expenses'),
           ),
           InkWell(

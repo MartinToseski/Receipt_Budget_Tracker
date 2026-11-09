@@ -118,6 +118,13 @@ class ChallengeStore {
     challenges.insert(0, challenge);
   }
 
+  static void updateChallenge(Challenge updated) {
+    final index = challenges.indexWhere((c) => c.id == updated.id);
+    if (index >= 0) {
+      challenges[index] = updated;
+    }
+  }
+
   static void deleteChallenge(String id) {
     challenges.removeWhere((c) => c.id == id);
   }

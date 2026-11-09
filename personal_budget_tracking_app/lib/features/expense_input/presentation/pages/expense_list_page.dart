@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/user_profile_avatar.dart';
 import '../../../categories/presentation/pages/categories_page.dart';
 import '../../../challenges/presentation/pages/challenges_page.dart';
 import 'create_expense_page.dart';
@@ -226,18 +227,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
               onPressed: () {},
               icon: const Icon(Icons.search, color: dark),
             ),
-            const CircleAvatar(
-              radius: 16,
-              backgroundColor: Color(0xFF7956C9),
-              child: Text(
-                'S',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
-              ),
-            ),
+            const UserProfileAvatar(),
           ],
         ),
       ],

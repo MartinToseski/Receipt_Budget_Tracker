@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../challenge_store.dart';
+import 'edit_challenge_page.dart';
 import 'leaderboard_page.dart';
 import 'participants_page.dart';
 
@@ -277,6 +278,21 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
     setState(() {
       _loadChallenge();
     });
+  }
+
+  void _openEdit() async {
+    if (challenge == null) return;
+    final updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditChallengePage(challenge: challenge!),
+      ),
+    );
+    if (updated == true) {
+      setState(() {
+        _loadChallenge();
+      });
+    }
   }
 
   @override
@@ -562,7 +578,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                           child: SizedBox(
                             height: 52,
                             child: FilledButton.icon(
-                              onPressed: () {},
+                              onPressed: _openEdit,
                               style: FilledButton.styleFrom(
                                 backgroundColor: green,
                                 shape: RoundedRectangleBorder(
