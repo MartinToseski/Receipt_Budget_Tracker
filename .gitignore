@@ -53,3 +53,6 @@ be/db.sqlite3
 be/**/__pycache__/
 be/**/*.pyc
 
+# Environment variables
+.env
+

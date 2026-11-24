@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 class AuthService {
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://YOUR-BACKEND-DOMAIN.com',
+    defaultValue: 'http://127.0.0.1:8000',
   );
 
   Future<Map<String, dynamic>> register({
