@@ -48,3 +48,8 @@ Thumbs.db
 *.mov
 *.wmv
 
+# Django
+be/db.sqlite3
+be/**/__pycache__/
+be/**/*.pyc
+
