@@ -12,6 +12,9 @@ class AppTextField extends StatelessWidget {
     this.suffixIcon,
     this.maxLines = 1,
     this.errorText,
+    this.validator,
+    this.textInputAction,
+    this.autofillHints,
   });
 
   final String label;
@@ -22,9 +25,10 @@ class AppTextField extends StatelessWidget {
   final IconData? prefixIcon;
   final Widget? suffixIcon;
   final int maxLines;
-
-  /// Shown under the field with a red border, e.g. a validation message.
   final String? errorText;
+  final String? Function(String?)? validator;
+  final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
 
   @override
   Widget build(BuildContext context) {
@@ -40,11 +44,14 @@ class AppTextField extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        TextField(
+        TextFormField(
           controller: controller,
           keyboardType: keyboardType,
           obscureText: obscureText,
-          maxLines: maxLines,
+          maxLines: obscureText ? 1 : maxLines,
+          validator: validator,
+          textInputAction: textInputAction,
+          autofillHints: autofillHints,
           decoration: InputDecoration(
             hintText: hint,
             prefixIcon: prefixIcon == null ? null : Icon(prefixIcon),
