@@ -1,11 +1,29 @@
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import 'expense_ui.dart';
 
-/// Form body shared by "New expense" (06) and "Edit expense" (07).
-/// Demo only: values live in local state and are never saved.
+class ExpenseFormData {
+  const ExpenseFormData({
+    required this.merchant,
+    required this.amount,
+    required this.date,
+    required this.category,
+    required this.recurring,
+    required this.items,
+  });
+
+  final String merchant;
+  final double amount;
+  final DateTime date;
+  final String category;
+  final bool recurring;
+  final List<ReceiptLineItem> items;
+}
+
+/// Form body shared by "New expense" and "Edit expense".
 class ExpenseForm extends StatefulWidget {
   const ExpenseForm({
     super.key,
@@ -13,136 +31,241 @@ class ExpenseForm extends StatefulWidget {
     this.initialMerchant,
     this.initialDate,
     this.initialCategory,
-    this.initialItems = const [],
+    this.initialItems,
     this.showTodayLabel = false,
+    this.initialRecurring = false,
+    required this.onSubmit,
+    this.isSubmitting = false,
   });
 
   final double? initialAmount;
   final String? initialMerchant;
   final DateTime? initialDate;
-
-  /// null = "Assigned automatically"
   final String? initialCategory;
-  final List<ReceiptLineItem> initialItems;
-
-  /// Shows "Today, 8 Nov 2026" instead of "8 Nov 2026".
+  final List<ReceiptLineItem>? initialItems;
   final bool showTodayLabel;
+  final bool initialRecurring;
+
+  final ValueChanged<ExpenseFormData> onSubmit;
+  final bool isSubmitting;
 
   @override
-  State<ExpenseForm> createState() => _ExpenseFormState();
+  ExpenseFormState createState() => ExpenseFormState();
 }
 
-class _ExpenseFormState extends State<ExpenseForm> {
-  late final _merchantController =
-      TextEditingController(text: widget.initialMerchant);
-  late DateTime _date = widget.initialDate ?? DateTime.now();
-  late String? _category = widget.initialCategory;
-  late final List<ReceiptLineItem> _items = [...widget.initialItems];
-  bool _recurring = false;
+class ExpenseFormState extends State<ExpenseForm> {
+  final _formKey = GlobalKey<FormState>();
+
+  late final TextEditingController _merchantController;
+  late final TextEditingController _amountController;
+
+  late DateTime _date;
+  String? _category;
+  late List<ReceiptLineItem> _items;
+  late bool _recurring;
+
   bool _addingItem = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _merchantController = TextEditingController(
+      text: widget.initialMerchant ?? '',
+    );
+
+    _amountController = TextEditingController(
+      text: widget.initialAmount?.toStringAsFixed(2) ?? '',
+    );
+
+    _date = widget.initialDate ?? DateTime.now();
+    _category = widget.initialCategory;
+    _items = List<ReceiptLineItem>.from(widget.initialItems ?? []);
+    _recurring = widget.initialRecurring;
+  }
 
   @override
   void dispose() {
     _merchantController.dispose();
+    _amountController.dispose();
     super.dispose();
   }
 
   Future<void> _pickDate() async {
     final picked = await pickExpenseDate(context, _date);
-    if (picked != null) setState(() => _date = picked);
+
+    if (picked != null && mounted) {
+      setState(() {
+        _date = picked;
+      });
+    }
   }
 
   Future<void> _pickCategory() async {
-    final picked = await showCategoryPicker(context, current: _category);
-    if (picked != null) setState(() => _category = picked);
+    final picked = await showCategoryPicker(
+      context,
+      current: _category,
+    );
+
+    if (picked != null && mounted) {
+      setState(() {
+        _category = picked;
+      });
+    }
   }
 
   void _addItem(ReceiptLineItem item) {
     setState(() {
-      _items.insert(0, item); // newest item on top
+      _items.insert(0, item);
       _addingItem = false;
     });
   }
 
+  /// Validates the form and sends its data to the parent page.
+  void submit() {
+    if (widget.isSubmitting) return;
+
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    final merchant = _merchantController.text.trim();
+
+    final amount = double.tryParse(
+      _amountController.text.trim().replaceAll(',', '.'),
+    );
+
+    if (amount == null || !amount.isFinite || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Enter a valid expense amount greater than zero.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    widget.onSubmit(
+      ExpenseFormData(
+        merchant: merchant,
+        amount: amount,
+        date: _date,
+        category: _category ?? '',
+        recurring: _recurring,
+        items: List<ReceiptLineItem>.from(_items),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return BubbleInputTheme(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 500),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AmountInput(initialAmount: widget.initialAmount),
+    return AbsorbPointer(
+      absorbing: widget.isSubmitting,
+      child: Form(
+        key: _formKey,
+        child: BubbleInputTheme(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 500),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AmountInput(
+                      controller: _amountController,
+                    ),
 
-                const SizedBox(height: 26),
+                    const SizedBox(height: 26),
 
-                AppTextField(
-                  label: 'Merchant',
-                  hint: 'e.g. Rimi, Bolt, Netflix',
-                  prefixIcon: Icons.storefront_outlined,
-                  controller: _merchantController,
+                    AppTextField(
+                      label: 'Merchant',
+                      hint: 'e.g. Rimi, Bolt, Netflix',
+                      prefixIcon: Icons.storefront_outlined,
+                      controller: _merchantController,
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Enter a merchant name';
+                        }
+                        return null;
+                      },
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    AppPickerField(
+                      label: 'Date',
+                      prefixIcon: Icons.calendar_today_outlined,
+                      value: widget.showTodayLabel
+                          ? formatDateWithToday(_date)
+                          : formatDate(_date),
+                      onTap: _pickDate,
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    AppPickerField(
+                      label: 'Category',
+                      prefixIcon: Icons.sell_outlined,
+                      hint: 'Assigned automatically',
+                      onTap: _pickCategory,
+                      child: _category == null
+                          ? null
+                          : Align(
+                              alignment: Alignment.centerLeft,
+                              child: CategoryPill(_category!),
+                            ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    FieldLabel(
+                      'Items (optional)',
+                      trailing: _addingItem
+                          ? null
+                          : AddItemButton(
+                              onPressed: () {
+                                setState(() {
+                                  _addingItem = true;
+                                });
+                              },
+                            ),
+                    ),
+
+                    if (_addingItem)
+                      _ItemInputCard(
+                        onAdd: _addItem,
+                        onCancel: () {
+                          setState(() {
+                            _addingItem = false;
+                          });
+                        },
+                      ),
+
+                    for (final item in _items)
+                      EditableItemTile(
+                        item: item,
+                        onRemove: () {
+                          setState(() {
+                            _items.remove(item);
+                          });
+                        },
+                      ),
+
+                    const SizedBox(height: 8),
+
+                    RecurringToggleCard(
+                      value: _recurring,
+                      onChanged: (value) {
+                        setState(() {
+                          _recurring = value;
+                        });
+                      },
+                    ),
+                  ],
                 ),
-
-                const SizedBox(height: 18),
-
-                AppPickerField(
-                  label: 'Date',
-                  prefixIcon: Icons.calendar_today_outlined,
-                  value: widget.showTodayLabel
-                      ? formatDateWithToday(_date)
-                      : formatDate(_date),
-                  onTap: _pickDate,
-                ),
-
-                const SizedBox(height: 18),
-
-                AppPickerField(
-                  label: 'Category',
-                  prefixIcon: Icons.sell_outlined,
-                  hint: 'Assigned automatically',
-                  onTap: _pickCategory,
-                  child: _category == null
-                      ? null
-                      : Align(
-                          alignment: Alignment.centerLeft,
-                          child: CategoryPill(_category!),
-                        ),
-                ),
-
-                const SizedBox(height: 18),
-
-                FieldLabel(
-                  'Items (optional)',
-                  trailing: _addingItem
-                      ? null
-                      : AddItemButton(
-                          onPressed: () => setState(() => _addingItem = true),
-                        ),
-                ),
-
-                // New item input sits above the existing items.
-                if (_addingItem)
-                  _ItemInputCard(
-                    onAdd: _addItem,
-                    onCancel: () => setState(() => _addingItem = false),
-                  ),
-
-                for (final item in _items)
-                  EditableItemTile(
-                    item: item,
-                    onRemove: () => setState(() => _items.remove(item)),
-                  ),
-
-                const SizedBox(height: 8),
-
-                RecurringToggleCard(
-                  value: _recurring,
-                  onChanged: (value) => setState(() => _recurring = value),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -151,9 +274,12 @@ class _ExpenseFormState extends State<ExpenseForm> {
   }
 }
 
-/// Inline card where the user types a new item's name, quantity and price.
+/// Inline card where the user enters an item's name, quantity and unit price.
 class _ItemInputCard extends StatefulWidget {
-  const _ItemInputCard({required this.onAdd, required this.onCancel});
+  const _ItemInputCard({
+    required this.onAdd,
+    required this.onCancel,
+  });
 
   final ValueChanged<ReceiptLineItem> onAdd;
   final VoidCallback onCancel;
@@ -176,7 +302,10 @@ class _ItemInputCardState extends State<_ItemInputCard> {
   }
 
   double _parse(TextEditingController controller) {
-    return double.tryParse(controller.text.trim().replaceAll(',', '.')) ?? 0;
+    return double.tryParse(
+          controller.text.trim().replaceAll(',', '.'),
+        ) ??
+        0;
   }
 
   void _submit() {
@@ -184,8 +313,15 @@ class _ItemInputCardState extends State<_ItemInputCard> {
     final quantity = _parse(_quantityController);
     final price = _parse(_priceController);
 
-    if (name.isEmpty || quantity <= 0 || price <= 0) {
-      showDemoSnackBar(context, 'Enter an item name, quantity and price.');
+    if (name.isEmpty ||
+        !quantity.isFinite ||
+        !price.isFinite ||
+        quantity <= 0 ||
+        price <= 0) {
+      showDemoSnackBar(
+        context,
+        'Enter an item name, valid quantity and price.',
+      );
       return;
     }
 
@@ -193,11 +329,15 @@ class _ItemInputCardState extends State<_ItemInputCard> {
         ? quantity.toInt().toString()
         : quantity.toString();
 
+    final lineAmount = double.parse(
+      (quantity * price).toStringAsFixed(2),
+    );
+
     widget.onAdd(
       ReceiptLineItem(
         name: name,
         detail: '$quantityText × ${formatEuro(price)}',
-        amount: double.parse((quantity * price).toStringAsFixed(2)),
+        amount: lineAmount,
       ),
     );
   }

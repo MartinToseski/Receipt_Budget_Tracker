@@ -1,7 +1,9 @@
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth import authenticate
+from django.db import transaction
 from rest_framework import serializers
+from .models import Expense, ExpenseItem
 
 
 class RegistrationSerializer(serializers.Serializer):
@@ -59,3 +61,68 @@ class LoginSerializer(serializers.Serializer):
 
         attrs["user"] = user
         return attrs
+
+
+class ExpenseItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ExpenseItem
+        fields = [
+            "id",
+            "name",
+            "detail",
+            "amount",
+            "category",
+            "is_summary",
+        ]
+        read_only_fields = ["id"]
+
+
+class ExpenseSerializer(serializers.ModelSerializer):
+    items = ExpenseItemSerializer(many=True, required=False)
+
+    class Meta:
+        model = Expense
+        fields = [
+            "id",
+            "merchant",
+            "amount",
+            "date",
+            "category",
+            "recurring",
+            "items",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+    @transaction.atomic
+    def create(self, validated_data):
+        items_data = validated_data.pop("items", [])
+
+        expense = Expense.objects.create(**validated_data)
+
+        ExpenseItem.objects.bulk_create([
+            ExpenseItem(expense=expense, **item)
+            for item in items_data
+        ])
+
+        return expense
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        items_data = validated_data.pop("items", None)
+
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+
+        instance.save()
+
+        if items_data is not None:
+            instance.items.all().delete()
+
+            ExpenseItem.objects.bulk_create([
+                ExpenseItem(expense=instance, **item)
+                for item in items_data
+            ])
+
+        return instance

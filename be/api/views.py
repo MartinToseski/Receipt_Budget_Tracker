@@ -1,11 +1,12 @@
 from django.contrib.auth import authenticate
-from rest_framework import status
+from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .serializers import RegistrationSerializer, LoginSerializer
+from .serializers import RegistrationSerializer, LoginSerializer, ExpenseSerializer
+from .models import Expense
 
 
 class RegistrationView(APIView):
@@ -88,3 +89,31 @@ class CurrentUserView(APIView):
             "full_name": user.first_name,
             "email": user.email,
         })
+
+
+class ExpenseViewSet(viewsets.ModelViewSet):
+    serializer_class = ExpenseSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = Expense.objects.filter(
+            user=self.request.user
+        ).prefetch_related("items")
+
+        category = self.request.query_params.get("category")
+        date_from = self.request.query_params.get("date_from")
+        date_to = self.request.query_params.get("date_to")
+
+        if category:
+            queryset = queryset.filter(category__iexact=category)
+
+        if date_from:
+            queryset = queryset.filter(date__gte=date_from)
+
+        if date_to:
+            queryset = queryset.filter(date__lte=date_to)
+
+        return queryset
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
