@@ -65,6 +65,18 @@ class ExpenseFormState extends State<ExpenseForm> {
   late bool _recurring;
 
   bool _addingItem = false;
+  int? _editingItemIndex;
+
+  double get _itemsTotal => _items.fold<double>(
+        0,
+        (total, item) => total + item.amount,
+      );
+
+  void _syncAmountWithItems() {
+    // An empty item list means the amount is manually editable again.
+    // Reset it to zero rather than retaining the previous item total.
+    _amountController.text = _itemsTotal.toStringAsFixed(2);
+  }
 
   @override
   void initState() {
@@ -82,6 +94,11 @@ class ExpenseFormState extends State<ExpenseForm> {
     _category = widget.initialCategory;
     _items = List<ReceiptLineItem>.from(widget.initialItems ?? []);
     _recurring = widget.initialRecurring;
+
+    // Preserve the supplied manual amount when there are no items.
+    if (_items.isNotEmpty) {
+      _syncAmountWithItems();
+    }
   }
 
   @override
@@ -118,6 +135,23 @@ class ExpenseFormState extends State<ExpenseForm> {
     setState(() {
       _items.insert(0, item);
       _addingItem = false;
+      _syncAmountWithItems();
+    });
+  }
+
+  void _updateItem(int index, ReceiptLineItem item) {
+    setState(() {
+      _items[index] = item;
+      _editingItemIndex = null;
+      _syncAmountWithItems();
+    });
+  }
+
+  void _removeItem(int index) {
+    setState(() {
+      _items.removeAt(index);
+      _editingItemIndex = null;
+      _syncAmountWithItems();
     });
   }
 
@@ -131,9 +165,11 @@ class ExpenseFormState extends State<ExpenseForm> {
 
     final merchant = _merchantController.text.trim();
 
-    final amount = double.tryParse(
-      _amountController.text.trim().replaceAll(',', '.'),
-    );
+    final amount = _items.isNotEmpty
+      ? _itemsTotal
+      : double.tryParse(
+          _amountController.text.trim().replaceAll(',', '.'),
+        );
 
     if (amount == null || !amount.isFinite || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -175,6 +211,7 @@ class ExpenseFormState extends State<ExpenseForm> {
                   children: [
                     AmountInput(
                       controller: _amountController,
+                      enabled: _items.isEmpty,
                     ),
 
                     const SizedBox(height: 26),
@@ -222,11 +259,12 @@ class ExpenseFormState extends State<ExpenseForm> {
 
                     FieldLabel(
                       'Items (optional)',
-                      trailing: _addingItem
+                      trailing: _addingItem || _editingItemIndex != null
                           ? null
                           : AddItemButton(
                               onPressed: () {
                                 setState(() {
+                                  _editingItemIndex = null;
                                   _addingItem = true;
                                 });
                               },
@@ -235,7 +273,7 @@ class ExpenseFormState extends State<ExpenseForm> {
 
                     if (_addingItem)
                       _ItemInputCard(
-                        onAdd: _addItem,
+                        onSave: _addItem,
                         onCancel: () {
                           setState(() {
                             _addingItem = false;
@@ -243,15 +281,34 @@ class ExpenseFormState extends State<ExpenseForm> {
                         },
                       ),
 
-                    for (final item in _items)
-                      EditableItemTile(
-                        item: item,
-                        onRemove: () {
+                    if (_editingItemIndex != null)
+                      _ItemInputCard(
+                        key: ValueKey('edit-$_editingItemIndex'),
+                        initialItem: _items[_editingItemIndex!],
+                        onSave: (item) =>
+                            _updateItem(_editingItemIndex!, item),
+                        onCancel: () {
                           setState(() {
-                            _items.remove(item);
+                            _editingItemIndex = null;
                           });
                         },
                       ),
+
+                    ..._items.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final item = entry.value;
+
+                      return EditableItemTile(
+                        item: item,
+                        onEdit: () {
+                          setState(() {
+                            _addingItem = false;
+                            _editingItemIndex = index;
+                          });
+                        },
+                        onRemove: () => _removeItem(index),
+                      );
+                    }),
 
                     const SizedBox(height: 8),
 
@@ -277,21 +334,47 @@ class ExpenseFormState extends State<ExpenseForm> {
 /// Inline card where the user enters an item's name, quantity and unit price.
 class _ItemInputCard extends StatefulWidget {
   const _ItemInputCard({
-    required this.onAdd,
+    super.key,
+    required this.onSave,
     required this.onCancel,
+    this.initialItem,
   });
 
-  final ValueChanged<ReceiptLineItem> onAdd;
+  final ValueChanged<ReceiptLineItem> onSave;
   final VoidCallback onCancel;
+  final ReceiptLineItem? initialItem;
 
   @override
   State<_ItemInputCard> createState() => _ItemInputCardState();
 }
 
 class _ItemInputCardState extends State<_ItemInputCard> {
-  final _nameController = TextEditingController();
-  final _quantityController = TextEditingController(text: '1');
-  final _priceController = TextEditingController();
+  late final TextEditingController _nameController;
+  late final TextEditingController _quantityController;
+  late final TextEditingController _priceController;
+  late final String _quantityUnit;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final item = widget.initialItem;
+    final match = item == null
+        ? null
+        : RegExp(r'^([\d.,]+)\s*([a-zA-Z]+)?\s*[×x]\s*€?\s*([\d.,]+)$')
+            .firstMatch(item.detail.trim());
+
+    _quantityUnit = match?.group(2) ?? '';
+    _nameController = TextEditingController(text: item?.name ?? '');
+    _quantityController = TextEditingController(
+      text: match?.group(1)?.replaceAll(',', '.') ?? '1',
+    );
+    _priceController = TextEditingController(
+      text: match?.group(3)?.replaceAll(',', '.') ??
+          item?.amount.toStringAsFixed(2) ??
+          '',
+    );
+  }
 
   @override
   void dispose() {
@@ -333,11 +416,13 @@ class _ItemInputCardState extends State<_ItemInputCard> {
       (quantity * price).toStringAsFixed(2),
     );
 
-    widget.onAdd(
+    widget.onSave(
       ReceiptLineItem(
         name: name,
-        detail: '$quantityText × ${formatEuro(price)}',
+        detail: '$quantityText${_quantityUnit.isEmpty ? '' : ' $_quantityUnit'} × ${formatEuro(price)}',
         amount: lineAmount,
+        category: widget.initialItem?.category,
+        isSummary: widget.initialItem?.isSummary ?? false,
       ),
     );
   }
@@ -404,8 +489,8 @@ class _ItemInputCardState extends State<_ItemInputCard> {
               const SizedBox(width: 12),
               Expanded(
                 child: AppButton(
-                  label: 'Add item',
-                  icon: Icons.add,
+                  label: widget.initialItem == null ? 'Add item' : 'Save changes',
+                  icon: widget.initialItem == null ? Icons.add : Icons.check,
                   onPressed: _submit,
                 ),
               ),

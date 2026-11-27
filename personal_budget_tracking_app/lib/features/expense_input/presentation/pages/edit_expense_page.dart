@@ -43,7 +43,12 @@ class _EditExpensePageState extends State<EditExpensePage> {
     final updatedExpense = ExpenseRecord(
       id: id,
       merchant: data.merchant.trim(),
-      amount: data.amount,
+      amount: data.items.isNotEmpty
+      ? data.items.fold<double>(
+          0,
+          (total, item) => total + item.amount,
+        )
+      : data.amount,
       date: data.date,
       category: data.category ?? '',
       recurring: data.recurring,
@@ -100,7 +105,7 @@ class _EditExpensePageState extends State<EditExpensePage> {
       body: SafeArea(
         child: ExpenseForm(
           key: _formKey,
-          initialAmount: expense.amount,
+          initialAmount: expense.calculatedTotal,
           initialMerchant: expense.merchant,
           initialDate: expense.date,
           initialCategory:

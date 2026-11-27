@@ -57,6 +57,15 @@ class ExpenseRecord {
     };
   }
 
+  double get calculatedTotal {
+    if (items.isEmpty) return amount;
+
+    return items.fold<double>(
+      0,
+      (total, item) => total + item.amount,
+    );
+  }
+
   static String _formatDate(DateTime date) {
     final year = date.year.toString().padLeft(4, '0');
     final month = date.month.toString().padLeft(2, '0');

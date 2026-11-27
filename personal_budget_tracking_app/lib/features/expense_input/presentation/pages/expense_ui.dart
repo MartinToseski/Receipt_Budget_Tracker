@@ -720,9 +720,11 @@ class AmountInput extends StatelessWidget {
   const AmountInput({
     super.key,
     required this.controller,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -735,7 +737,11 @@ class AmountInput extends StatelessWidget {
           fontSize: 42,
           fontWeight: FontWeight.w800,
           letterSpacing: -1,
-          color: empty ? ExpenseColors.hint : ExpenseColors.dark,
+          color: !enabled
+              ? ExpenseColors.muted
+              : empty
+                  ? ExpenseColors.hint
+                  : ExpenseColors.dark,
         );
 
         return Column(
@@ -745,6 +751,7 @@ class AmountInput extends StatelessWidget {
             // AmountInput implementation.
             TextField(
               controller: controller,
+              enabled: enabled,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -763,9 +770,15 @@ class AmountInput extends StatelessWidget {
 }
 
 class EditableItemTile extends StatelessWidget {
-  const EditableItemTile({super.key, required this.item, this.onRemove});
+  const EditableItemTile({
+    super.key,
+    required this.item,
+    this.onEdit,
+    this.onRemove,
+  });
 
   final ReceiptLineItem item;
+  final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
   @override
@@ -781,23 +794,29 @@ class EditableItemTile extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.name,
-                  style: const TextStyle(
-                    color: ExpenseColors.dark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+            child: InkWell(
+              onTap: onEdit,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: const TextStyle(
+                      color: ExpenseColors.dark,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.detail,
-                  style: const TextStyle(color: ExpenseColors.muted, fontSize: 11),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    item.detail,
+                    style: const TextStyle(
+                      color: ExpenseColors.muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           Text(
@@ -809,7 +828,18 @@ class EditableItemTile extends StatelessWidget {
             ),
           ),
           IconButton(
+            onPressed: onEdit,
+            tooltip: 'Edit item',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(
+              Icons.edit_outlined,
+              size: 18,
+              color: ExpenseColors.green,
+            ),
+          ),
+          IconButton(
             onPressed: onRemove,
+            tooltip: 'Remove item',
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.close, size: 18, color: ExpenseColors.muted),
           ),
