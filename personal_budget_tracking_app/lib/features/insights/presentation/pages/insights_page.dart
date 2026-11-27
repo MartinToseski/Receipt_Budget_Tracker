@@ -256,7 +256,9 @@ class _InsightsPageState extends State<InsightsPage> {
                     TextButton(
                       onPressed: () => Navigator.pushReplacement(
                         context,
-                        MaterialPageRoute(builder: (_) => const ExpenseListPage()),
+                        MaterialPageRoute(
+                          builder: (_) => const ExpenseListPage(),
+                        ),
                       ),
                       child: const Column(
                         mainAxisSize: MainAxisSize.min,

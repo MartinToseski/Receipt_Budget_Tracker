@@ -1,5 +1,6 @@
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth import authenticate
 from rest_framework import serializers
 
 
@@ -39,3 +40,22 @@ class RegistrationSerializer(serializers.Serializer):
             password=validated_data["password"]
         )
         return user
+
+
+class LoginSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        email = attrs["email"].strip().lower()
+        password = attrs["password"]
+        user = authenticate(username=email, password=password)
+
+        if user is None:
+            raise serializers.ValidationError({"detail": "Invalid email or password."})
+
+        if not user.is_active:
+            raise serializers.ValidationError({"detail": "This account has been disabled."})
+
+        attrs["user"] = user
+        return attrs

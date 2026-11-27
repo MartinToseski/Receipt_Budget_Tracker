@@ -337,7 +337,9 @@ class _BottomNav extends StatelessWidget {
                 'Expenses',
                 onTap: () => Navigator.pushReplacement(
                   context,
-                  MaterialPageRoute(builder: (_) => const ExpenseListPage()),
+                  MaterialPageRoute(
+                    builder: (_) => ExpenseListPage(),
+                  ),
                 ),
               ),
               item(Icons.sell_outlined, 'Categories', active: true),

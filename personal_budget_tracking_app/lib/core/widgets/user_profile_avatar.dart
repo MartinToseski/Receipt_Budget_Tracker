@@ -1,6 +1,8 @@
+
 import 'package:flutter/material.dart';
 
 import '../../features/auth/presentation/pages/login_page.dart';
+import '../services/auth_service.dart';
 
 class UserProfileAvatar extends StatelessWidget {
   const UserProfileAvatar({
@@ -13,6 +15,8 @@ class UserProfileAvatar extends StatelessWidget {
   final double radius;
   final String userName;
   final String userEmail;
+
+  static final AuthService _authService = AuthService();
 
   void _showLogoutConfirmation(BuildContext context) {
     showDialog(
@@ -66,9 +70,13 @@ class UserProfileAvatar extends StatelessWidget {
                       child: SizedBox(
                         height: 48,
                         child: OutlinedButton(
-                          onPressed: () => Navigator.pop(dialogContext),
+                          onPressed: () {
+                            Navigator.pop(dialogContext);
+                          },
                           style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFFE2E9E5)),
+                            side: const BorderSide(
+                              color: Color(0xFFE2E9E5),
+                            ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(24),
                             ),
@@ -89,15 +97,9 @@ class UserProfileAvatar extends StatelessWidget {
                       child: SizedBox(
                         height: 48,
                         child: FilledButton(
-                          onPressed: () {
+                          onPressed: () async {
                             Navigator.pop(dialogContext);
-                            Navigator.pushAndRemoveUntil(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const LoginPage(),
-                              ),
-                              (route) => false,
-                            );
+                            await _performLogout(context);
                           },
                           style: FilledButton.styleFrom(
                             backgroundColor: const Color(0xFFD14343),
@@ -131,7 +133,9 @@ class UserProfileAvatar extends StatelessWidget {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(24),
+        ),
       ),
       builder: (sheetContext) {
         return SafeArea(
@@ -153,7 +157,9 @@ class UserProfileAvatar extends StatelessWidget {
                   radius: 32,
                   backgroundColor: const Color(0xFF7956C9),
                   child: Text(
-                    userName.isNotEmpty ? userName[0].toUpperCase() : 'S',
+                    userName.isNotEmpty
+                        ? userName[0].toUpperCase()
+                        : 'S',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -179,7 +185,10 @@ class UserProfileAvatar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Divider(color: Color(0xFFE2E9E5), height: 1),
+                const Divider(
+                  color: Color(0xFFE2E9E5),
+                  height: 1,
+                ),
                 const SizedBox(height: 8),
                 InkWell(
                   borderRadius: BorderRadius.circular(16),
@@ -234,6 +243,33 @@ class UserProfileAvatar extends StatelessWidget {
     );
   }
 
+  Future<void> _performLogout(BuildContext context) async {
+    try {
+      await _authService.logout();
+    } catch (error) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.toString().replaceFirst('Exception: ', ''),
+          ),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    }
+
+    if (!context.mounted) return;
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const LoginPage(),
+      ),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -242,7 +278,9 @@ class UserProfileAvatar extends StatelessWidget {
         radius: radius,
         backgroundColor: const Color(0xFF7956C9),
         child: Text(
-          userName.isNotEmpty ? userName[0].toUpperCase() : 'S',
+          userName.isNotEmpty
+              ? userName[0].toUpperCase()
+              : 'S',
           style: TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.bold,
