@@ -457,7 +457,9 @@ class _ChallengesPageState extends State<ChallengesPage> {
           InkWell(
             onTap: () => Navigator.pushReplacement(
                           context,
-                          MaterialPageRoute(builder: (_) => const ExpenseListPage()),
+                          MaterialPageRoute(
+                            builder: (_) => ExpenseListPage(),
+                          ),
                         ),
             child: _navItem(Icons.receipt_long_outlined, 'Expenses'),
           ),

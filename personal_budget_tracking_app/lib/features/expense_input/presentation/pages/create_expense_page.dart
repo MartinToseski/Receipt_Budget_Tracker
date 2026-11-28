@@ -1,11 +1,70 @@
 import 'package:flutter/material.dart';
 
 import 'expense_form.dart';
+import '../../models/expense_model.dart';
+import '../../data/expense_service.dart';
 import 'expense_ui.dart';
 
-/// 06 Create expense manually
-class CreateExpensePage extends StatelessWidget {
+
+class CreateExpensePage extends StatefulWidget {
   const CreateExpensePage({super.key});
+
+  @override
+  State<CreateExpensePage> createState() => _CreateExpensePageState();
+}
+
+class _CreateExpensePageState extends State<CreateExpensePage> {
+  final _formKey = GlobalKey<ExpenseFormState>();
+
+  bool _isSaving = false;
+
+  Future<void> _saveExpense(ExpenseFormData data) async {
+    if (_isSaving) return;
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    try {
+      final expense = ExpenseRecord(
+        id: null,
+        merchant: data.merchant,
+        amount: data.amount,
+        date: data.date,
+        category: data.category,
+        recurring: data.recurring,
+        items: data.items.map((item) {
+          return ExpenseItemRecord(
+            name: item.name,
+            detail: item.detail,
+            amount: item.amount,
+            category: item.category ?? '',
+            isSummary: item.isSummary,
+          );
+        }).toList(),
+      );
+
+      await ExpenseService().createExpense(expense);
+
+      if (!mounted) return;
+
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not save expense: $e'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -14,15 +73,21 @@ class CreateExpensePage extends StatelessWidget {
         title: const Text('New expense'),
         actions: [
           SaveTextButton(
-            onPressed: () => closeWithDemoMessage(
-              context,
-              'Visual demo only — expense is not saved.',
-            ),
+            onPressed: () {
+              if (!_isSaving) {
+                _formKey.currentState?.submit();
+              }
+            },
           ),
         ],
       ),
-      body: const SafeArea(
-        child: ExpenseForm(showTodayLabel: true),
+      body: SafeArea(
+        child: ExpenseForm(
+          key: _formKey,
+          showTodayLabel: true,
+          isSubmitting: _isSaving,
+          onSubmit: _saveExpense,
+        ),
       ),
     );
   }

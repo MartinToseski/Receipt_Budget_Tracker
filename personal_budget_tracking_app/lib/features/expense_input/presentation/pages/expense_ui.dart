@@ -201,6 +201,65 @@ Future<String?> showCategoryPicker(
   );
 }
 
+IconData expenseCategoryIcon(String category) {
+  final value = category.trim().toLowerCase();
+
+  if (value.isEmpty) {
+    return Icons.receipt_long_outlined;
+  }
+
+  if (value.contains('grocer') ||
+      value.contains('food') ||
+      value.contains('restaurant') ||
+      value.contains('coffee')) {
+    return Icons.shopping_cart_outlined;
+  }
+
+  if (value.contains('transport') ||
+      value.contains('travel') ||
+      value.contains('fuel') ||
+      value.contains('car')) {
+    return Icons.directions_car_outlined;
+  }
+
+  if (value.contains('subscription') ||
+      value.contains('music') ||
+      value.contains('streaming')) {
+    return Icons.music_note_outlined;
+  }
+
+  if (value.contains('health') ||
+      value.contains('medical') ||
+      value.contains('pharmacy')) {
+    return Icons.medical_services_outlined;
+  }
+
+  if (value.contains('shopping') ||
+      value.contains('clothing')) {
+    return Icons.shopping_bag_outlined;
+  }
+
+  if (value.contains('entertainment') ||
+      value.contains('movie') ||
+      value.contains('game')) {
+    return Icons.movie_outlined;
+  }
+
+  if (value.contains('education') ||
+      value.contains('school') ||
+      value.contains('course')) {
+    return Icons.school_outlined;
+  }
+
+  if (value.contains('housing') ||
+      value.contains('home') ||
+      value.contains('rent')) {
+    return Icons.home_outlined;
+  }
+
+  return Icons.receipt_long_outlined;
+}
+
 class _CategoryPickerSheet extends StatefulWidget {
   const _CategoryPickerSheet({this.initial, this.subtitle, this.suggested});
 
@@ -657,75 +716,69 @@ class AddItemButton extends StatelessWidget {
 }
 
 /// Big centred "€0.00" amount input.
-class AmountInput extends StatefulWidget {
-  const AmountInput({super.key, this.initialAmount});
+class AmountInput extends StatelessWidget {
+  const AmountInput({
+    super.key,
+    required this.controller,
+    this.enabled = true,
+  });
 
-  final double? initialAmount;
-
-  @override
-  State<AmountInput> createState() => _AmountInputState();
-}
-
-class _AmountInputState extends State<AmountInput> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initialAmount?.toStringAsFixed(2) ?? '',
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _controller.addListener(() => setState(() {}));
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  final TextEditingController controller;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
-    final isEmpty = _controller.text.isEmpty;
-    final style = TextStyle(
-      fontSize: 42,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -1,
-      color: isEmpty ? ExpenseColors.hint : ExpenseColors.dark,
-    );
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final empty = controller.text.trim().isEmpty;
 
-    return Column(
-      children: [
-        const Text(
-          'Amount',
-          style: TextStyle(fontSize: 12, color: ExpenseColors.muted),
-        ),
-        const SizedBox(height: 2),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        final style = TextStyle(
+          fontSize: 42,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1,
+          color: !enabled
+              ? ExpenseColors.muted
+              : empty
+                  ? ExpenseColors.hint
+                  : ExpenseColors.dark,
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('€', style: style),
-            IntrinsicWidth(
-              child: TextField(
-                controller: _controller,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                style: style,
-                decoration: InputDecoration.collapsed(
-                  hintText: '0.00',
-                  hintStyle: style,
-                ),
+            // Keep the label and surrounding layout from your original
+            // AmountInput implementation.
+            TextField(
+              controller: controller,
+              enabled: enabled,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              style: style,
+              decoration: const InputDecoration(
+                hintText: '0.00',
+                border: InputBorder.none,
+                prefixText: '€ ',
               ),
             ),
           ],
-        ),
-      ],
+        );
+      },
     );
   }
 }
 
 class EditableItemTile extends StatelessWidget {
-  const EditableItemTile({super.key, required this.item, this.onRemove});
+  const EditableItemTile({
+    super.key,
+    required this.item,
+    this.onEdit,
+    this.onRemove,
+  });
 
   final ReceiptLineItem item;
+  final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
   @override
@@ -741,23 +794,29 @@ class EditableItemTile extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.name,
-                  style: const TextStyle(
-                    color: ExpenseColors.dark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+            child: InkWell(
+              onTap: onEdit,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: const TextStyle(
+                      color: ExpenseColors.dark,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.detail,
-                  style: const TextStyle(color: ExpenseColors.muted, fontSize: 11),
-                ),
-              ],
+                  const SizedBox(height: 2),
+                  Text(
+                    item.detail,
+                    style: const TextStyle(
+                      color: ExpenseColors.muted,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           Text(
@@ -769,7 +828,18 @@ class EditableItemTile extends StatelessWidget {
             ),
           ),
           IconButton(
+            onPressed: onEdit,
+            tooltip: 'Edit item',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(
+              Icons.edit_outlined,
+              size: 18,
+              color: ExpenseColors.green,
+            ),
+          ),
+          IconButton(
             onPressed: onRemove,
+            tooltip: 'Remove item',
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.close, size: 18, color: ExpenseColors.muted),
           ),

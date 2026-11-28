@@ -1,81 +1,26 @@
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
+import '../../data/expense_service.dart';
+import '../../models/expense_model.dart';
 import 'edit_expense_page.dart';
 import 'expense_ui.dart';
 
-// Lets expense_list_page.dart use ReceiptLineItem without an extra import.
+// Lets other presentation files import ReceiptLineItem through this file.
 export 'expense_ui.dart' show ReceiptLineItem;
 
-class ExpenseItem {
-  final String merchant;
-  final String category;
-  final String dateLabel;
-  final double amount;
-  final IconData icon;
-  final Color iconBackground;
-  final Color iconColor;
-  final bool needsCategory;
-  final String paymentMethod;
-  final String description;
-
-  // New fields for the details screen (all optional).
-  final String dateTimeLabel; // e.g. "8 Nov 2026, 12:41"
-  final String location; // e.g. "Savanorių pr."
-  final String source; // e.g. "Scanned receipt"
-  final bool autoCategorized;
-  final List<ReceiptLineItem> items;
-
-  const ExpenseItem({
-    required this.merchant,
-    required this.category,
-    required this.dateLabel,
-    required this.amount,
-    required this.icon,
-    required this.iconBackground,
-    required this.iconColor,
-    this.needsCategory = false,
-    this.paymentMethod = 'Card',
-    this.description = '',
-    this.dateTimeLabel = '',
-    this.location = '',
-    this.source = '',
-    this.autoCategorized = false,
-    this.items = const [],
-  });
-
-  DemoExpenseExtras? get _extras => demoExpenseExtras[merchant];
-
-  /// Items to show: explicit [items] first, otherwise the demo items.
-  List<ReceiptLineItem> get displayItems =>
-      items.isNotEmpty ? items : (_extras?.items ?? const []);
-
-  String get displayDateTime {
-    if (dateTimeLabel.isNotEmpty) return dateTimeLabel;
-    final date = formatDate(dateForLabel(dateLabel));
-    final time = _extras?.time;
-    return time == null ? date : '$date, $time';
-  }
-
-  String get displayMerchant {
-    final place = location.isNotEmpty ? location : (_extras?.location ?? '');
-    return place.isEmpty ? merchant : '$merchant, $place';
-  }
-
-  String get displaySource {
-    if (source.isNotEmpty) return source;
-    return _extras?.source ?? 'Added manually';
-  }
-}
-
 // ---------------------------------------------------------------------------
-// 04 Expense details
+// Expense details
 // ---------------------------------------------------------------------------
 
 class ExpenseDetailsPage extends StatefulWidget {
-  const ExpenseDetailsPage({super.key, required this.expense});
+  const ExpenseDetailsPage({
+    super.key,
+    required this.expense,
+  });
 
-  final ExpenseItem expense;
+  final ExpenseRecord expense;
 
   @override
   State<ExpenseDetailsPage> createState() => _ExpenseDetailsPageState();
@@ -88,84 +33,287 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     fontWeight: FontWeight.w600,
   );
 
-  late String? _category =
-      widget.expense.needsCategory ? null : widget.expense.category;
-  late bool _auto =
-      widget.expense.autoCategorized || !widget.expense.needsCategory;
+  final ExpenseService _expenseService = ExpenseService();
 
-  ExpenseItem get e => widget.expense;
+  late ExpenseRecord _expense;
 
-  Future<void> _changeCategory() async {
-    final picked = await showCategoryPicker(
-      context,
-      current: _category,
-      subtitle: _category == null
-          ? '${e.merchant} · ${formatEuro(e.amount)} · couldn’t be sorted automatically'
-          : null,
-      suggested: e.needsCategory ? suggestedCategoryFor(e.merchant) : null,
-    );
-    if (picked == null) return;
+  bool _isDeleting = false;
+  bool _isUpdatingCategory = false;
+  bool _hasChanges = false;
+  bool _isHandlingPop = false;
+
+  void _returnToList({bool changed = false}) {
+    if (!mounted) return;
+
+    final shouldReportChange = _hasChanges || changed;
+
+    if (!shouldReportChange) {
+      Navigator.pop(context, false);
+      return;
+    }
+
     setState(() {
-      _category = picked;
-      _auto = false;
+      _hasChanges = false;
     });
-  }
 
-  // "Auto" button — demo of automatic categorisation.
-  void _applyAutoCategory() {
-    final category =
-        e.needsCategory ? suggestedCategoryFor(e.merchant) : e.category;
-    setState(() {
-      _category = category;
-      _auto = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Navigator.pop(context, true);
+      }
     });
-    showCategorisedToast(
-      ScaffoldMessenger.of(context),
-      category: category,
-      detail: '${e.merchant} · ${formatEuro(e.amount)} sorted automatically',
-      onChange: _changeCategory,
-    );
-  }
-
-  void _openEdit() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => EditExpensePage(expense: e)),
-    );
-  }
-
-  // 05 Delete expense (confirm) — popup over this page.
-  Future<void> _confirmDelete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.4),
-      builder: (_) => DeleteExpenseDialog(expense: e),
-    );
-
-    if (confirmed != true || !mounted) return;
-    closeWithDemoMessage(context, 'Visual demo only — expense is not deleted.');
   }
 
   @override
-  Widget build(BuildContext context) {
-    final dateText = e.displayDateTime;
-    final merchantText = e.displayMerchant;
-    final items = e.displayItems;
+  void initState() {
+    super.initState();
+    _expense = widget.expense;
+  }
 
-    return Scaffold(
-      appBar: expenseAppBar(
-        title: const Text('Expense'),
-        actions: [
-          IconButton(
-            tooltip: 'Edit',
-            onPressed: _openEdit,
-            icon: const Icon(Icons.edit_outlined),
-          ),
-          IconButton(
-            tooltip: 'Delete',
-            onPressed: _confirmDelete,
-            icon: const Icon(Icons.delete_outline, color: ExpenseColors.danger),
-          ),
+  String get _category {
+    return _expense.category.trim().isEmpty
+        ? 'Uncategorised'
+        : _expense.category;
+  }
+
+  List<ReceiptLineItem> get _displayItems {
+    return _expense.items.map((item) {
+      return ReceiptLineItem(
+        name: item.name,
+        detail: item.detail,
+        amount: item.amount,
+        category: item.category.isEmpty ? null : item.category,
+        isSummary: item.isSummary,
+      );
+    }).toList();
+  }
+
+  IconData get _categoryIcon {
+    switch (_expense.category.toLowerCase()) {
+      case 'groceries':
+      case 'food':
+        return Icons.shopping_cart_outlined;
+      case 'transport':
+        return Icons.directions_car_outlined;
+      case 'subscriptions':
+        return Icons.music_note_outlined;
+      case 'health':
+        return Icons.medical_services_outlined;
+      case 'shopping':
+        return Icons.shopping_bag_outlined;
+      case 'entertainment':
+        return Icons.movie_outlined;
+      case 'education':
+        return Icons.school_outlined;
+      default:
+        return Icons.receipt_long_outlined;
+    }
+  }
+
+  Future<void> _refreshExpense() async {
+    final id = _expense.id;
+    if (id == null) return;
+
+    try {
+      final updated = await _expenseService.getExpense(id);
+
+      if (!mounted) return;
+
+      setState(() {
+        _expense = updated;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to refresh expense: $error'),
+        ),
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Category update
+  // -------------------------------------------------------------------------
+
+  Future<void> _changeCategory() async {
+    if (_isUpdatingCategory) return;
+
+    final picked = await showCategoryPicker(
+      context,
+      current: _expense.category.isEmpty ? null : _expense.category,
+      subtitle:
+          '${_expense.merchant} · ${formatEuro(_expense.amount)}',
+    );
+
+    if (picked == null || !mounted) return;
+
+    final id = _expense.id;
+
+    if (id == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This expense does not have a valid ID.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isUpdatingCategory = true;
+    });
+
+    try {
+      final updatedExpense = ExpenseRecord(
+        id: id,
+        merchant: _expense.merchant,
+        amount: _expense.amount,
+        date: _expense.date,
+        category: picked,
+        recurring: _expense.recurring,
+        items: _expense.items,
+        createdAt: _expense.createdAt,
+        updatedAt: _expense.updatedAt,
+      );
+
+      final saved = await _expenseService.updateExpense(updatedExpense);
+
+      if (!mounted) return;
+
+      setState(() {
+        _expense = saved;
+        _hasChanges = true;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Category updated to $picked.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to update category: $error'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isUpdatingCategory = false;
+        });
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Edit expense
+  // -------------------------------------------------------------------------
+
+  Future<void> _openEdit() async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditExpensePage(expense: _expense),
+      ),
+    );
+
+    if (result == true && mounted) {
+      setState(() {
+        _hasChanges = true;
+      });
+
+      await _refreshExpense();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Delete expense
+  // -------------------------------------------------------------------------
+
+  Future<void> _confirmDelete() async {
+    if (_isDeleting) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.4),
+      builder: (_) => DeleteExpenseDialog(expense: _expense),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final id = _expense.id;
+
+    if (id == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('This expense does not have a valid ID.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isDeleting = true;
+    });
+
+    try {
+      await _expenseService.deleteExpense(id);
+
+      if (!mounted) return;
+
+      // Tell the expense list that an expense was deleted.
+      _returnToList(changed: true);
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _isDeleting = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to delete expense: $error'),
+        ),
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // UI
+  // -------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _displayItems;
+
+    return PopScope<bool>(
+      canPop: !_hasChanges,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || !_hasChanges || _isHandlingPop) return;
+
+        _isHandlingPop = true;
+        _returnToList();
+      },
+      child: 
+        Scaffold(
+          appBar: expenseAppBar(
+            title: const Text('Expense'),
+            actions: [
+              IconButton(
+                tooltip: 'Edit',
+                onPressed: _openEdit,
+                icon: const Icon(Icons.edit_outlined),
+              ),
+              IconButton(
+                tooltip: 'Delete',
+                onPressed: _isDeleting ? null : _confirmDelete,
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: ExpenseColors.danger,
+                ),
+            ),
         ],
       ),
       body: SafeArea(
@@ -179,10 +327,14 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
                 children: [
                   _buildHeader(),
                   const SizedBox(height: 22),
-                  _buildInfoCard(dateText, merchantText),
+                  _buildInfoCard(),
                   if (items.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     _buildItemsCard(items),
+                  ],
+                  if (_expense.recurring) ...[
+                    const SizedBox(height: 14),
+                    _buildRecurringCard(),
                   ],
                 ],
               ),
@@ -190,6 +342,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -200,14 +353,18 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           width: 56,
           height: 56,
           decoration: BoxDecoration(
-            color: e.iconBackground,
+            color: ExpenseColors.greenSoft,
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Icon(e.icon, color: e.iconColor, size: 28),
+          child: Icon(
+            _categoryIcon,
+            color: ExpenseColors.green,
+            size: 28,
+          ),
         ),
         const SizedBox(height: 10),
         Text(
-          e.merchant,
+          _expense.merchant,
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -216,7 +373,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
         ),
         const SizedBox(height: 4),
         Text(
-          '−${formatEuro(e.amount)}',
+          '−${formatEuro(_expense.amount)}',
           style: const TextStyle(
             fontSize: 34,
             fontWeight: FontWeight.w800,
@@ -225,32 +382,28 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           ),
         ),
         const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CategoryPill(_category ?? 'Uncategorised'),
-            const SizedBox(width: 6),
-            _AutoButton(active: _auto, onTap: _applyAutoCategory),
-          ],
-        ),
+        CategoryPill(_category),
       ],
     );
   }
 
-  Widget _buildInfoCard(String dateText, String merchantText) {
+  Widget _buildInfoCard() {
     return _Card(
       child: Column(
         children: [
           _InfoRow(
             icon: Icons.calendar_today_outlined,
             label: 'Date',
-            value: Text(dateText, style: _valueStyle),
+            value: Text(
+              formatDate(_expense.date),
+              style: _valueStyle,
+            ),
           ),
           _InfoRow(
             icon: Icons.storefront_outlined,
             label: 'Merchant',
             value: Text(
-              merchantText,
+              _expense.merchant,
               style: _valueStyle,
               textAlign: TextAlign.end,
               maxLines: 1,
@@ -260,29 +413,44 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           _InfoRow(
             icon: Icons.sell_outlined,
             label: 'Category',
-            value: InkWell(
-              onTap: _changeCategory,
-              borderRadius: BorderRadius.circular(6),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Change',
-                    style: TextStyle(
-                      color: ExpenseColors.green,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+            value: _isUpdatingCategory
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  )
+                : InkWell(
+                    onTap: _changeCategory,
+                    borderRadius: BorderRadius.circular(6),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Change',
+                          style: TextStyle(
+                            color: ExpenseColors.green,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right,
+                          color: ExpenseColors.green,
+                          size: 18,
+                        ),
+                      ],
                     ),
                   ),
-                  Icon(Icons.chevron_right, color: ExpenseColors.green, size: 18),
-                ],
-              ),
-            ),
           ),
           _InfoRow(
             icon: Icons.receipt_long_outlined,
             label: 'Source',
-            value: Text(e.displaySource, style: _valueStyle),
+            value: const Text(
+              'Added manually',
+              style: _valueStyle,
+            ),
             showDivider: false,
           ),
         ],
@@ -307,24 +475,6 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
                   ),
                 ),
               ),
-              TextButton.icon(
-                onPressed: () => showDemoSnackBar(
-                  context,
-                  'Splitting items will be available in a future version.',
-                ),
-                icon: const Icon(Icons.call_split, size: 16),
-                label: const Text('Split'),
-                style: TextButton.styleFrom(
-                  foregroundColor: ExpenseColors.green,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 4),
@@ -337,16 +487,45 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
       ),
     );
   }
+
+  Widget _buildRecurringCard() {
+    return _Card(
+      padding: const EdgeInsets.all(16),
+      child: const Row(
+        children: [
+          Icon(
+            Icons.repeat,
+            color: ExpenseColors.green,
+            size: 20,
+          ),
+          SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Recurring expense',
+              style: TextStyle(
+                color: ExpenseColors.dark,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
-// 05 Delete expense (confirm)
+// Delete confirmation dialog
 // ---------------------------------------------------------------------------
 
 class DeleteExpenseDialog extends StatelessWidget {
-  const DeleteExpenseDialog({super.key, required this.expense});
+  const DeleteExpenseDialog({
+    super.key,
+    required this.expense,
+  });
 
-  final ExpenseItem expense;
+  final ExpenseRecord expense;
 
   @override
   Widget build(BuildContext context) {
@@ -354,7 +533,9 @@ class DeleteExpenseDialog extends StatelessWidget {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 36),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+      ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
         child: Column(
@@ -400,7 +581,6 @@ class DeleteExpenseDialog extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                // Same size and shape as AppButton, in red for a destructive action.
                 Expanded(
                   child: SizedBox(
                     height: 52,
@@ -415,7 +595,9 @@ class DeleteExpenseDialog extends StatelessWidget {
                       ),
                       child: const Text(
                         'Delete',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -456,52 +638,6 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// "✦ Auto" button next to the category pill (automatic categorisation).
-/// Green when the category was assigned automatically, grey after a manual
-/// change; tapping it re-applies the automatic category.
-class _AutoButton extends StatelessWidget {
-  const _AutoButton({required this.active, required this.onTap});
-
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = active ? ExpenseColors.green : ExpenseColors.muted;
-
-    return Material(
-      color: active ? ExpenseColors.greenSoft : Colors.white,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: active ? ExpenseColors.greenSoft : ExpenseColors.border,
-        ),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.auto_awesome, size: 11, color: color),
-              const SizedBox(width: 4),
-              Text(
-                'Auto',
-                style: TextStyle(
-                  color: color,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _InfoRow extends StatelessWidget {
   const _InfoRow({
     required this.icon,
@@ -523,28 +659,44 @@ class _InfoRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 13),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: ExpenseColors.muted),
+              Icon(
+                icon,
+                size: 18,
+                color: ExpenseColors.muted,
+              ),
               const SizedBox(width: 10),
               Text(
                 label,
-                style: const TextStyle(color: ExpenseColors.muted, fontSize: 13),
+                style: const TextStyle(
+                  color: ExpenseColors.muted,
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Align(alignment: Alignment.centerRight, child: value),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: value,
+                ),
               ),
             ],
           ),
         ),
         if (showDivider)
-          const Divider(height: 1, color: ExpenseColors.divider),
+          const Divider(
+            height: 1,
+            color: ExpenseColors.divider,
+          ),
       ],
     );
   }
 }
 
 class _ItemRow extends StatelessWidget {
-  const _ItemRow({required this.item, required this.showDivider});
+  const _ItemRow({
+    required this.item,
+    required this.showDivider,
+  });
 
   final ReceiptLineItem item;
   final bool showDivider;
@@ -600,7 +752,10 @@ class _ItemRow extends StatelessWidget {
           ),
         ),
         if (showDivider)
-          const Divider(height: 1, color: ExpenseColors.divider),
+          const Divider(
+            height: 1,
+            color: ExpenseColors.divider,
+          ),
       ],
     );
   }
