@@ -3,14 +3,16 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Count, Sum
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from ..models import Category
+from ..models import Category, Expense
 from . import links
-from .serializers import CategorySerializer
+from .serializers import CategorySerializer, ExpenseCategorySerializer
 from .service import get_default_category
 
 
@@ -84,4 +86,23 @@ class CategoryViewSet(viewsets.ModelViewSet):
         return Response({
             "moved_expenses": moved,
             "default_category_id": get_default_category(request.user).id,
+        })
+
+
+class ExpenseCategoryController(APIView):
+    """«control» ExpenseCategoryController (robustness diagram UC1: assign category to expense manually)."""
+
+    def put(self, request, pk):
+        expense = get_object_or_404(Expense, pk=pk, user=request.user)
+        serializer = ExpenseCategorySerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        category = serializer.validated_data["category_id"]
+        changed = links.category_of(expense).pk != category.pk
+        if changed:
+            links.assign(expense, category)
+        today = timezone.localdate()
+        return Response({
+            "expense_id": expense.id,
+            "category": CategorySerializer(_with_totals(category, today.year, today.month)).data,
+            "changed": changed,
         })

@@ -187,3 +187,43 @@ class IsolationTests(CategoryApiTestCase):
         self.assertEqual(self.client.delete(url).status_code, 404)
         theirs.refresh_from_db()
         self.assertEqual(theirs.name, "Secret")
+
+
+class AssignCategoryTests(CategoryApiTestCase):
+    def url(self, expense):
+        return f"/api/expenses/{expense.id}/category/"
+
+    def test_assign_changes_category(self):
+        cat = self.make_category("Food")
+        expense = self.make_expense("4.00")
+        r = self.client.put(self.url(expense), {"category_id": cat.id}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(r.data["changed"])
+        self.assertEqual(r.data["category"]["expense_count"], 1)
+        expense.refresh_from_db()
+        self.assertEqual(expense.category, "Food")
+
+    def test_same_category_is_not_written(self):
+        cat = self.make_category("Food")
+        expense = self.make_expense("4.00", "food")
+        before = expense.updated_at
+        r = self.client.put(self.url(expense), {"category_id": cat.id}, format="json")
+        self.assertFalse(r.data["changed"])
+        expense.refresh_from_db()
+        self.assertEqual((expense.category, expense.updated_at), ("food", before))
+
+    def test_empty_text_is_already_default(self):
+        expense = self.make_expense("4.00")
+        r = self.client.put(self.url(expense), {"category_id": self.default.id}, format="json")
+        self.assertFalse(r.data["changed"])
+
+    def test_other_users_category(self):
+        theirs = self.make_category("Secret", user=make_user("b@example.com"))
+        r = self.client.put(self.url(self.make_expense("4.00")), {"category_id": theirs.id}, format="json")
+        self.assertEqual(r.status_code, 400)
+
+    def test_other_users_expense(self):
+        other = make_user("b@example.com")
+        cat = self.make_category("Food")
+        r = self.client.put(self.url(self.make_expense("4.00", user=other)), {"category_id": cat.id}, format="json")
+        self.assertEqual(r.status_code, 404)

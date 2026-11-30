@@ -39,3 +39,13 @@ class CategorySerializer(serializers.ModelSerializer):
         if duplicates.exists():
             raise serializers.ValidationError("A category with this name already exists.")
         return value
+
+
+class ExpenseCategorySerializer(serializers.Serializer):
+    category_id = serializers.IntegerField(error_messages={"required": "Choose a category."})
+
+    def validate_category_id(self, value):
+        category = Category.objects.filter(user=self.context["request"].user, pk=value).first()
+        if category is None:
+            raise serializers.ValidationError("Choose one of your categories.")
+        return category
