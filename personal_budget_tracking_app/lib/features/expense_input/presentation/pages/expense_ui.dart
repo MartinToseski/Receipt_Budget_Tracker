@@ -271,8 +271,26 @@ class _CategoryPickerSheet extends StatefulWidget {
   State<_CategoryPickerSheet> createState() => _CategoryPickerSheetState();
 }
 
+/// «boundary» CategorySelection (robustness diagram UC1).
 class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
   late String? _selected = widget.initial;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (CategoryStore.categories.isEmpty) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      await CategoryStore.load();
+      _error = null;
+    } on Exception catch (e) {
+      _error = '$e';
+    }
+    if (mounted) setState(() {});
+  }
 
   /// Suggested first, the default category last, the rest A–Z.
   List<Category> get _ordered {
@@ -287,7 +305,12 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
 
   Future<void> _createNew() async {
     final created = await showCreateCategorySheet(context);
-    if (created != null && mounted) setState(() => _selected = created.name);
+    if (created != null && mounted) {
+      setState(() {
+        CategoryStore.categories.add(created);
+        _selected = created.name;
+      });
+    }
   }
 
   @override
@@ -322,6 +345,16 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
                 ),
               ],
               const SizedBox(height: 8),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(_error!, style: const TextStyle(color: ExpenseColors.danger)),
+                )
+              else if (categories.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
               Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,
