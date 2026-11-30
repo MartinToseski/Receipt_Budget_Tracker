@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from ..models import Category, Expense
 from . import links
 from .serializers import CategorySerializer, ExpenseCategorySerializer
-from .service import get_default_category
+from .service import AutoCategorisationController, get_default_category
 
 
 def _parse_month(value):
@@ -106,3 +106,14 @@ class ExpenseCategoryController(APIView):
             "category": CategorySerializer(_with_totals(category, today.year, today.month)).data,
             "changed": changed,
         })
+
+
+class ExpenseCategorisationView(APIView):
+    """Starts AutoCategorisationController (UC2) again for an expense that is still uncategorised."""
+
+    def post(self, request, pk):
+        expense = get_object_or_404(Expense, pk=pk, user=request.user)
+        if not links.category_of(expense).is_default:
+            return Response({"detail": "This expense already has a category."}, status=status.HTTP_409_CONFLICT)
+        AutoCategorisationController.start(expense.id)
+        return Response({"detail": "Categorisation started."}, status=status.HTTP_202_ACCEPTED)

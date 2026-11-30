@@ -1,10 +1,17 @@
 import datetime
 from decimal import Decimal
+from types import SimpleNamespace
+from unittest import mock
 
+import httpx2  # HTTP client of the openai SDK, used only to build SDK errors
 from django.contrib.auth.models import User
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from .categorisation import llm_client
+from .categorisation.llm_client import LLMTimeout, LLMUnavailable
+from .categorisation.service import AutoCategorisationController
 from .models import Category, Expense, ExpenseItem
 
 
@@ -227,3 +234,198 @@ class AssignCategoryTests(CategoryApiTestCase):
         cat = self.make_category("Food")
         r = self.client.put(self.url(self.make_expense("4.00", user=other)), {"category_id": cat.id}, format="json")
         self.assertEqual(r.status_code, 404)
+
+
+class ScriptedLLM(llm_client.LLMApiInterface):
+    """Returns (or raises) the scripted results in order and records the calls."""
+
+    def __init__(self, *results):
+        self.results = list(results)
+        self.calls = []
+
+    def suggest_category(self, merchant, item_names, category_names, timeout):
+        self.calls.append((merchant, item_names, category_names, timeout))
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+@override_settings(LLM_PROVIDER="fake", CATEGORISATION_RUN_INLINE=True, LLM_MAX_RETRIES=1, LLM_TIMEOUT_SECONDS=5)
+class AutoCategorisationTests(CategoryApiTestCase):
+    def setUp(self):
+        super().setUp()
+        self.make_category("Groceries")
+        self.make_category("Transport")
+        self.expense = self.make_expense("3.20", merchant="Maxima", items=["Milk", "Bread"])
+        ExpenseItem.objects.create(expense=self.expense, name="TOTAL", amount=Decimal("3.20"), is_summary=True)
+
+    def run_with(self, *results):
+        llm = ScriptedLLM(*results)
+        return AutoCategorisationController(llm).run(self.expense.id), llm
+
+    def category(self):
+        self.expense.refresh_from_db()
+        return self.expense.category
+
+    def test_match_is_assigned(self):
+        outcome, llm = self.run_with("  groceries ")
+        self.assertEqual(outcome, "assigned")
+        self.assertEqual(self.category(), "Groceries")
+        merchant, items, names, timeout = llm.calls[0]
+        self.assertEqual((merchant, items, sorted(names), timeout), ("Maxima", ["Milk", "Bread"], ["Groceries", "Transport"], 5))
+
+    def test_answer_not_in_list(self):
+        outcome, _ = self.run_with("Pets")
+        self.assertEqual(outcome, "not_recognised")
+        self.assertEqual(self.category(), "")
+
+    def test_null_answer(self):
+        self.assertEqual(self.run_with(None)[0], "not_recognised")
+
+    def test_timeout_is_retried_once(self):
+        outcome, llm = self.run_with(LLMTimeout(), LLMTimeout())
+        self.assertEqual(outcome, "timeout")
+        self.assertEqual(len(llm.calls), 2)
+        self.assertEqual(self.category(), "")
+
+    def test_timeout_then_answer(self):
+        outcome, llm = self.run_with(LLMTimeout(), "Transport")
+        self.assertEqual((outcome, len(llm.calls)), ("assigned", 2))
+
+    def test_unavailable_is_not_retried(self):
+        outcome, llm = self.run_with(LLMUnavailable())
+        self.assertEqual((outcome, len(llm.calls)), ("unavailable", 1))
+        self.assertEqual(self.category(), "")
+
+    def test_category_chosen_in_form_is_skipped(self):
+        Expense.objects.filter(pk=self.expense.pk).update(category="Transport")
+        outcome, llm = self.run_with()
+        self.assertEqual((outcome, llm.calls), ("skipped", []))
+
+    def test_no_user_categories(self):
+        Category.objects.filter(user=self.user, is_default=False).delete()
+        outcome, llm = self.run_with()
+        self.assertEqual((outcome, llm.calls), ("not_recognised", []))
+
+    def test_late_answer_does_not_overwrite_manual_choice(self):
+        transport = Category.objects.get(user=self.user, name="Transport")
+
+        class ManualChoiceDuringCall(ScriptedLLM):
+            def suggest_category(inner, *args, **kwargs):
+                # The user assigns a category while the LLM call is running.
+                self.client.put(f"/api/expenses/{self.expense.id}/category/", {"category_id": transport.id}, format="json")
+                return super().suggest_category(*args, **kwargs)
+
+        outcome = AutoCategorisationController(ManualChoiceDuringCall("Groceries")).run(self.expense.id)
+        self.assertEqual(outcome, "skipped")
+        self.assertEqual(self.category(), "Transport")
+
+    @override_settings(LLM_FAKE_ANSWER="Groceries")
+    def test_new_expense_via_api_is_categorised_after_commit(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post("/api/expenses/", {
+                "merchant": "Maxima", "amount": "2.00", "date": str(this_month()),
+                "items": [{"name": "Milk", "amount": "2.00"}],
+            }, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["category"], "")  # saved and shown at once in the default category
+        self.assertEqual(Expense.objects.get(pk=r.data["id"]).category, "Groceries")
+
+    def test_crash_in_controller_does_not_break_the_save(self):
+        with mock.patch.object(AutoCategorisationController, "run", side_effect=RuntimeError("bug")), \
+                self.assertLogs("api.categorisation", "ERROR"):
+            with self.captureOnCommitCallbacks(execute=True):
+                r = self.client.post("/api/expenses/", {
+                    "merchant": "X", "amount": "1.00", "date": str(this_month()),
+                }, format="json")
+        self.assertEqual(r.status_code, 201)
+
+    def test_retry_endpoint(self):
+        with override_settings(LLM_FAKE_ANSWER="Transport"):
+            r = self.client.post(f"/api/expenses/{self.expense.id}/categorisation/")
+        self.assertEqual(r.status_code, 202)
+        self.assertEqual(self.category(), "Transport")
+
+    def test_retry_endpoint_on_categorised_expense(self):
+        Expense.objects.filter(pk=self.expense.pk).update(category="Transport")
+        r = self.client.post(f"/api/expenses/{self.expense.id}/categorisation/")
+        self.assertEqual(r.status_code, 409)
+
+    def test_retry_endpoint_other_user(self):
+        theirs = self.make_expense("1.00", user=make_user("b@example.com"))
+        self.assertEqual(self.client.post(f"/api/expenses/{theirs.id}/categorisation/").status_code, 404)
+
+
+def http_error(status):
+    request = httpx2.Request("POST", "https://llm.example/v1/chat/completions")
+    return request, httpx2.Response(status, request=request)
+
+
+def fake_completion(content):
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=content))])
+
+
+@override_settings(
+    LLM_PROVIDER="openai_compatible", LLM_API_KEY="test-key", LLM_BASE_URL="https://llm.example/v1",
+    LLM_MODEL="some-model", LLM_TIMEOUT_SECONDS=5, LLM_MAX_RETRIES=1,
+)
+class OpenAICompatibleLLMTests(CategoryApiTestCase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(llm_client.openai, "OpenAI")
+        self.OpenAI = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.create = self.OpenAI.return_value.chat.completions.create
+
+    def suggest(self):
+        return llm_client.get_llm().suggest_category("Maxima", ["Milk"], ["Groceries"], timeout=5)
+
+    def test_settings_go_to_the_client(self):
+        self.create.return_value = fake_completion('{"category": "Groceries"}')
+        self.assertEqual(self.suggest(), "Groceries")
+        self.OpenAI.assert_called_once_with(
+            base_url="https://llm.example/v1", api_key="test-key", timeout=5, max_retries=0
+        )
+        kwargs = self.create.call_args.kwargs
+        self.assertEqual((kwargs["model"], kwargs["temperature"]), ("some-model", 0))
+        self.assertEqual(kwargs["response_format"], {"type": "json_object"})
+
+    def test_prompt_has_no_amounts_or_email(self):
+        self.create.return_value = fake_completion('{"category": null}')
+        self.make_category("Groceries")
+        expense = self.make_expense("123.45", merchant="Maxima", items=["Milk"])
+        self.assertEqual(AutoCategorisationController().run(expense.id), "not_recognised")
+        prompt = str(self.create.call_args.kwargs["messages"])
+        self.assertIn("Maxima", prompt)
+        self.assertIn("Milk", prompt)
+        for secret in ["123.45", "1.00", self.user.email, "a@example"]:
+            self.assertNotIn(secret, prompt)
+
+    def test_invalid_json_is_not_recognised(self):
+        self.create.return_value = fake_completion("I think groceries")
+        self.assertIsNone(self.suggest())
+
+    def test_fallback_without_response_format(self):
+        bad_request = llm_client.openai.BadRequestError("no json mode", response=http_error(400)[1], body=None)
+        self.create.side_effect = [bad_request, fake_completion('Sure: {"category": "Groceries"}')]
+        self.assertEqual(self.suggest(), "Groceries")
+        self.assertNotIn("response_format", self.create.call_args.kwargs)
+
+    def test_error_mapping(self):
+        request, too_many = http_error(429)
+        cases = [
+            (llm_client.openai.APITimeoutError(request=request), LLMTimeout),
+            (llm_client.openai.APIConnectionError(request=request), LLMUnavailable),
+            (llm_client.openai.RateLimitError("429", response=too_many, body=None), LLMUnavailable),
+        ]
+        for error, expected in cases:
+            self.create.side_effect = error
+            with self.assertRaises(expected):
+                self.suggest()
+
+    @override_settings(LLM_API_KEY="")
+    def test_empty_key_disables_llm(self):
+        with self.assertRaises(LLMUnavailable):
+            self.suggest()
+        self.OpenAI.assert_not_called()
