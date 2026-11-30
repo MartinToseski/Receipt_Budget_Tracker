@@ -7,7 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:personal_budget_tracking_app/features/categories/category_store.dart';
 import 'package:personal_budget_tracking_app/features/categories/data/category_service.dart';
+import 'package:personal_budget_tracking_app/features/categories/presentation/categorisation_feedback.dart';
 import 'package:personal_budget_tracking_app/features/categories/presentation/pages/categories_page.dart';
+import 'package:personal_budget_tracking_app/features/expense_input/models/expense_model.dart';
+import 'package:personal_budget_tracking_app/features/expense_input/presentation/pages/expense_details_page.dart';
 import 'package:personal_budget_tracking_app/features/expense_input/presentation/pages/expense_list_page.dart';
 
 /// In-memory stand-in for the categorisation API (section 7.2 of the spec).
@@ -247,5 +250,85 @@ void main() {
     await tester.tap(find.text('Got it'));
     await tester.pumpAndSettle();
     expect(api.requests.where((r) => r.method == 'DELETE'), hasLength(1));
+  });
+
+  group('ExpenseDetailsPage changes the category', () {
+    final expense = ExpenseRecord(
+      id: 5,
+      merchant: 'Maxima',
+      amount: 3.20,
+      date: DateTime(2026, 11, 8),
+      category: 'Groceries',
+    );
+
+    Future<void> pick(WidgetTester tester, String name) async {
+      await http.runWithClient(() async {
+        await tester.tap(find.text('Change'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(name).last);
+        await tester.tap(find.text('Assign'));
+        await tester.pumpAndSettle();
+      }, () => api.client);
+    }
+
+    testWidgets('same category sends no request', (tester) async {
+      await CategoryStore.load();
+      await _pump(tester, ExpenseDetailsPage(expense: expense));
+      api.requests.clear();
+
+      await pick(tester, 'Groceries');
+
+      expect(api.requests, isEmpty);
+    });
+
+    testWidgets('other category sends one PUT and refreshes', (tester) async {
+      await CategoryStore.load();
+      await _pump(tester, ExpenseDetailsPage(expense: expense));
+      api.requests.clear();
+
+      await pick(tester, 'Transport');
+
+      final puts = api.requests.where((r) => r.method == 'PUT').toList();
+      expect(puts.single.url.path, '/api/expenses/5/category/');
+      expect(jsonDecode(puts.single.body), {'category_id': 4});
+      expect(api.requests.where((r) => r.method == 'GET' && r.url.path == '/api/expenses/5/'), hasLength(1));
+      expect(find.text('Category updated to Transport.'), findsOneWidget);
+    });
+  });
+
+  group('CategorisationFeedback (UC2)', () {
+    Future<ScaffoldMessengerState> pumpHome(WidgetTester tester) async {
+      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Text('home'))));
+      return tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger));
+    }
+
+    Future<void> watchFor(WidgetTester tester, Duration time, {String chosen = ''}) async {
+      final messenger = await pumpHome(tester);
+      await http.runWithClient(() async {
+        CategorisationFeedback.watch(messenger, 5, chosenCategory: chosen);
+        for (var t = Duration.zero; t <= time; t += const Duration(seconds: 1)) {
+          await tester.pump(const Duration(seconds: 1));
+        }
+      }, () => api.client);
+    }
+
+    testWidgets('shows the toast when the server assigned a category', (tester) async {
+      api.expense['category'] = '';
+      Future<void>.delayed(const Duration(seconds: 3), () => api.expense['category'] = 'Groceries');
+      await watchFor(tester, const Duration(seconds: 5));
+      expect(find.text('Saved to Groceries'), findsOneWidget);
+    });
+
+    testWidgets('says the expense needs a category after the time limit', (tester) async {
+      api.expense['category'] = '';
+      await watchFor(tester, const Duration(seconds: 16));
+      expect(find.text('This expense needs a category.'), findsOneWidget);
+      expect(api.requests.where((r) => r.url.path == '/api/expenses/5/'), hasLength(7));
+    });
+
+    testWidgets('does nothing when the user chose the category', (tester) async {
+      await watchFor(tester, const Duration(seconds: 16), chosen: 'Transport');
+      expect(api.requests, isEmpty);
+    });
   });
 }

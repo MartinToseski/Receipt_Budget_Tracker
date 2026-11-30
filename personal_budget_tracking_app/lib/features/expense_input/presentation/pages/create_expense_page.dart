@@ -4,6 +4,7 @@ import 'expense_form.dart';
 import '../../models/expense_model.dart';
 import '../../data/expense_service.dart';
 import 'expense_ui.dart';
+import '../../../categories/presentation/categorisation_feedback.dart';
 
 
 class CreateExpensePage extends StatefulWidget {
@@ -44,11 +45,14 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
         }).toList(),
       );
 
-      await ExpenseService().createExpense(expense);
+      final saved = await ExpenseService().createExpense(expense);
 
       if (!mounted) return;
 
+      final messenger = ScaffoldMessenger.of(context);
+      final navigator = Navigator.of(context);
       Navigator.pop(context, true);
+      CategorisationFeedback.watch(messenger, saved.id!, chosenCategory: data.category, navigator: navigator);
     } catch (e) {
       if (!mounted) return;
 

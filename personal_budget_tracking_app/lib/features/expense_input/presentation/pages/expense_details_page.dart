@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
+import '../../../categories/category_store.dart';
 import '../../data/expense_service.dart';
 import '../../models/expense_model.dart';
 import 'edit_expense_page.dart';
@@ -148,6 +149,10 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
 
     if (picked == null || !mounted) return;
 
+    final category = CategoryStore.byName(picked);
+    // Same category as now: nothing to change.
+    if (category == null || category.name.toLowerCase() == _category.toLowerCase()) return;
+
     final id = _expense.id;
 
     if (id == null) {
@@ -164,19 +169,8 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     });
 
     try {
-      final updatedExpense = ExpenseRecord(
-        id: id,
-        merchant: _expense.merchant,
-        amount: _expense.amount,
-        date: _expense.date,
-        category: picked,
-        recurring: _expense.recurring,
-        items: _expense.items,
-        createdAt: _expense.createdAt,
-        updatedAt: _expense.updatedAt,
-      );
-
-      final saved = await _expenseService.updateExpense(updatedExpense);
+      await CategoryStore.service.assignToExpense(id, category.id!);
+      final saved = await _expenseService.getExpense(id);
 
       if (!mounted) return;
 
