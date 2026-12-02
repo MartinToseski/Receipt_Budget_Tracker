@@ -31,7 +31,6 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
   final ExpenseService _expenseService = ExpenseService();
 
   String userName = 'User';
-  String userEmail = '';
 
   String selectedFilter = 'All';
   bool _loading = true;
@@ -57,7 +56,6 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
         userName = savedUser['full_name']?.toString() ??
             savedUser['name']?.toString() ??
             'User';
-        userEmail = savedUser['email']?.toString() ?? '';
       });
     } catch (error) {
       debugPrint('Unable to load user information: $error');
@@ -380,10 +378,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
               tooltip: 'Refresh expenses',
               icon: const Icon(Icons.refresh, color: dark),
             ),
-            UserProfileAvatar(
-              userName: userName,
-              userEmail: userEmail,
-            ),
+            const UserProfileAvatar(),
           ],
         ),
       ],
