@@ -91,7 +91,7 @@ DATABASES = {
         ),
         'PASSWORD': os.environ.get(
             'DB_PASSWORD',
-            'Martin2005!'
+            os.environ['DB_PASSWORD']
         ),
         'HOST': os.environ.get(
             'DB_HOST',

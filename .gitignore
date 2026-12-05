@@ -55,4 +55,5 @@ be/**/*.pyc
 
 # Environment variables
 .env
+.venv/
 
