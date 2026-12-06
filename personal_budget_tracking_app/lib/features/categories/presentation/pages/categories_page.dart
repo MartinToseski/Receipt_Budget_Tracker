@@ -9,6 +9,7 @@ import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
 import '../../../insights/presentation/pages/insights_page.dart';
 import '../../../challenges/presentation/pages/challenges_page.dart';
 import '../../category_store.dart';
+import '../../data/category_service.dart';
 
 const _mint = Color(0xFFDDF2EA);
 const _track = Color(0xFFF4F6F4);
@@ -40,6 +41,7 @@ class CategoryIconTile extends StatelessWidget {
 // 10 View categories
 // ---------------------------------------------------------------------------
 
+/// «boundary» CategoryIndex (robustness diagrams UC3–UC6).
 class CategoriesPage extends StatefulWidget {
   const CategoriesPage({super.key});
 
@@ -47,10 +49,55 @@ class CategoriesPage extends StatefulWidget {
   State<CategoriesPage> createState() => _CategoriesPageState();
 }
 
+const _monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// "2026-11" → "November".
+String _monthName(String? month) {
+  final number = int.tryParse(month?.split('-').last ?? '');
+  return number != null && number >= 1 && number <= 12
+      ? _monthNames[number - 1]
+      : '';
+}
+
 class _CategoriesPageState extends State<CategoriesPage> {
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await CategoryStore.load();
+    } on Exception catch (e) {
+      _error = '$e';
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
   Future<void> _create() async {
     final created = await showCreateCategorySheet(context);
-    if (created != null && mounted) setState(() {});
+    if (created != null && mounted) await _load();
   }
 
   Future<void> _open(Category category) async {
@@ -58,14 +105,124 @@ class _CategoriesPageState extends State<CategoriesPage> {
       context,
       MaterialPageRoute(builder: (_) => EditCategoryPage(category: category)),
     );
-    if (mounted) setState(() {});
+    if (mounted) await _load();
+  }
+
+  Widget _body() {
+    if (_loading && CategoryStore.categories.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: ExpenseColors.muted,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 16),
+              AppButton(label: 'Try again', onPressed: _load),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final categories = CategoryStore.sorted;
+    final maxSpent = categories.isEmpty ? 0.0 : categories.first.spent;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 500),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: _StatCard(
+                    label: 'Total this month',
+                    value: formatEuro(CategoryStore.totalSpent),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _StatCard(
+                    label: uncategorised,
+                    value: _expenses(CategoryStore.uncategorisedCount),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Sorted by total spent',
+                    style: TextStyle(
+                      color: ExpenseColors.muted,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  _monthName(CategoryStore.month),
+                  style: const TextStyle(
+                    color: ExpenseColors.muted,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (maxSpent == 0) ...[
+              _whiteCard(
+                padding: const EdgeInsets.all(16),
+                child: const Text(
+                  'No expenses this month yet. Add an expense to see your '
+                  'spending by category.',
+                  style: TextStyle(
+                    color: ExpenseColors.muted,
+                    fontSize: 14,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            _whiteCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                children: [
+                  for (var i = 0; i < categories.length; i++) ...[
+                    if (i > 0)
+                      const Divider(height: 1, color: ExpenseColors.border),
+                    _CategoryRow(
+                      category: categories[i],
+                      share: maxSpent == 0 ? 0 : categories[i].spent / maxSpent,
+                      onTap: () => _open(categories[i]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final categories = CategoryStore.sorted;
-    final maxSpent = categories.isEmpty ? 0.0 : categories.first.spent;
-
     return Scaffold(
       appBar: expenseAppBar(
         title: const Text(
@@ -89,66 +246,7 @@ class _CategoriesPageState extends State<CategoriesPage> {
       ),
       body: Stack(
         children: [
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _StatCard(
-                          label: 'Total this month',
-                          value: formatEuro(CategoryStore.totalSpent),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: _StatCard(label: 'Auto-sorted', value: '94%'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  const Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Sorted by total spent',
-                          style: TextStyle(
-                            color: ExpenseColors.muted,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        'November',
-                        style: TextStyle(color: ExpenseColors.muted, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _whiteCard(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < categories.length; i++) ...[
-                          if (i > 0)
-                            const Divider(height: 1, color: ExpenseColors.border),
-                          _CategoryRow(
-                            category: categories[i],
-                            share: maxSpent == 0 ? 0 : categories[i].spent / maxSpent,
-                            onTap: () => _open(categories[i]),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          _body(),
           Positioned(
             right: 20,
             bottom: 20,
@@ -163,7 +261,10 @@ class _CategoriesPageState extends State<CategoriesPage> {
                 backgroundColor: _mint,
                 foregroundColor: ExpenseColors.green,
                 elevation: 3,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 16,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
                 ),
@@ -200,7 +301,10 @@ class _StatCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: ExpenseColors.muted, fontSize: 12)),
+          Text(
+            label,
+            style: const TextStyle(color: ExpenseColors.muted, fontSize: 12),
+          ),
           const SizedBox(height: 4),
           Text(
             value,
@@ -289,7 +393,12 @@ class _BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget item(IconData icon, String label, {VoidCallback? onTap, bool active = false}) {
+    Widget item(
+      IconData icon,
+      String label, {
+      VoidCallback? onTap,
+      bool active = false,
+    }) {
       final color = active ? ExpenseColors.green : ExpenseColors.muted;
       return Expanded(
         child: InkWell(
@@ -337,9 +446,7 @@ class _BottomNav extends StatelessWidget {
                 'Expenses',
                 onTap: () => Navigator.pushReplacement(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => ExpenseListPage(),
-                  ),
+                  MaterialPageRoute(builder: (_) => ExpenseListPage()),
                 ),
               ),
               item(Icons.sell_outlined, 'Categories', active: true),
@@ -354,7 +461,9 @@ class _BottomNav extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20),
                       onTap: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const ScanReceiptPage()),
+                        MaterialPageRoute(
+                          builder: (_) => const ScanReceiptPage(),
+                        ),
                       ),
                       child: const SizedBox(
                         width: 56,
@@ -434,15 +543,12 @@ Future<Category?> showCreateCategorySheet(BuildContext context) {
             ],
           ),
           submitLabel: 'Create',
-          onSubmit: (name, color, icon, limit) {
-            final category = Category(
+          onSubmit: (name, icon) async {
+            final category = await CategoryStore.service.create(
               name: name,
-              color: color,
               icon: icon,
-              monthlyLimit: limit,
             );
-            CategoryStore.categories.add(category);
-            Navigator.pop(sheetContext, category);
+            if (sheetContext.mounted) Navigator.pop(sheetContext, category);
           },
         ),
       ),
@@ -517,9 +623,16 @@ class EditCategoryPage extends StatelessWidget {
       ),
     );
 
-    if (confirmed == true && context.mounted) {
-      CategoryStore.delete(category);
-      Navigator.pop(context);
+    if (confirmed != true || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final moved = await CategoryStore.service.delete(category.id!);
+      messenger.showSnackBar(
+        SnackBar(content: Text('${_expenses(moved)} moved to $uncategorised.')),
+      );
+      if (context.mounted) Navigator.pop(context);
+    } on Exception catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
     }
   }
 
@@ -551,20 +664,26 @@ class EditCategoryPage extends StatelessWidget {
                     Text(
                       '${_expenses(category.expenseCount)} · '
                       '${formatEuro(category.spent)} this month',
-                      style: const TextStyle(color: ExpenseColors.muted, fontSize: 13),
+                      style: const TextStyle(
+                        color: ExpenseColors.muted,
+                        fontSize: 13,
+                      ),
                     ),
                   ],
                 ),
-                note: 'Renaming changes how new receipts are auto-sorted into '
-                    'this category.',
+                note: category.isDefault
+                    ? 'This is the default category. Its name can’t change; '
+                          'you can change its icon.'
+                    : 'Renaming changes how new receipts are auto-sorted into '
+                          'this category.',
                 submitLabel: 'Save changes',
-                onSubmit: (name, color, icon, limit) {
-                  category
-                    ..name = name
-                    ..color = color
-                    ..icon = icon
-                    ..monthlyLimit = limit;
-                  Navigator.pop(context);
+                onSubmit: (name, icon) async {
+                  await CategoryStore.service.update(
+                    category.id!,
+                    name: category.isDefault ? null : name,
+                    icon: icon,
+                  );
+                  if (context.mounted) Navigator.pop(context);
                 },
               ),
             ),
@@ -576,16 +695,13 @@ class EditCategoryPage extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Shared form: name, colour, icon, monthly limit (11 + 12)
+// Shared form: name and icon (11 + 12)
 // ---------------------------------------------------------------------------
 
-typedef _Submit = void Function(
-  String name,
-  Color color,
-  IconData icon,
-  double? monthlyLimit,
-);
+/// Saves on the server; throws [CategoryException] with field errors on failure.
+typedef _Submit = Future<void> Function(String name, String iconKey);
 
+/// «boundary» CategoryForm (robustness diagrams UC3 and UC5).
 class _CategoryForm extends StatefulWidget {
   const _CategoryForm({
     required this.header,
@@ -607,12 +723,13 @@ class _CategoryForm extends StatefulWidget {
 
 class _CategoryFormState extends State<_CategoryForm> {
   late final _name = TextEditingController(text: widget.initial?.name);
-  late final _limit = TextEditingController(
-    text: widget.initial?.monthlyLimit?.toStringAsFixed(2),
-  );
-  late Color _color = widget.initial?.color ?? categoryColors[2];
-  late IconData _icon = widget.initial?.icon ?? categoryIcons.first;
+  late String _icon = widget.initial?.iconKey ?? categoryStyles.keys.first;
   bool _submitted = false;
+  bool _saving = false;
+  String? _serverNameError;
+  String? _nameAtServerError;
+
+  bool get _isDefault => widget.initial?.isDefault ?? false;
 
   @override
   void initState() {
@@ -624,25 +741,39 @@ class _CategoryFormState extends State<_CategoryForm> {
   @override
   void dispose() {
     _name.dispose();
-    _limit.dispose();
     super.dispose();
   }
 
   String? get _nameError {
     final name = _name.text.trim();
     if (name.isEmpty) return _submitted ? 'Enter a name' : null;
+    // Fast local feedback; the server decides.
     final existing = CategoryStore.byName(name);
-    if (existing != null && existing != widget.initial) {
+    if (existing != null && existing.id != widget.initial?.id) {
       return 'A category with this name already exists';
     }
-    return null;
+    return name == _nameAtServerError ? _serverNameError : null;
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     setState(() => _submitted = true);
-    if (_nameError != null) return;
-    final limit = double.tryParse(_limit.text.trim().replaceAll(',', '.'));
-    widget.onSubmit(_name.text.trim(), _color, _icon, limit);
+    if (!_isDefault && _nameError != null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving = true);
+    try {
+      await widget.onSubmit(_name.text.trim(), _icon);
+    } on CategoryException catch (e) {
+      final nameError = e.fieldErrors['name'];
+      if (nameError != null) {
+        _serverNameError = nameError;
+        _nameAtServerError = _name.text.trim();
+      } else {
+        messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } on Exception catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+    if (mounted) setState(() => _saving = false);
   }
 
   static const _label = TextStyle(
@@ -659,27 +790,20 @@ class _CategoryFormState extends State<_CategoryForm> {
         children: [
           widget.header,
           const SizedBox(height: 18),
-          AppTextField(
-            label: 'Name',
-            hint: 'e.g. Coffee',
-            controller: _name,
-            errorText: _nameError,
-          ),
-          const SizedBox(height: 18),
-          const Text('Colour', style: _label),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              for (final color in categoryColors)
-                _ColourDot(
-                  color: color,
-                  selected: color == _color,
-                  onTap: () => setState(() => _color = color),
-                ),
-            ],
-          ),
+          if (_isDefault) ...[
+            const Text('Name', style: _label),
+            const SizedBox(height: 6),
+            Text(
+              '${widget.initial!.name} (default category)',
+              style: const TextStyle(color: ExpenseColors.dark, fontSize: 15),
+            ),
+          ] else
+            AppTextField(
+              label: 'Name',
+              hint: 'e.g. Coffee',
+              controller: _name,
+              errorText: _nameError,
+            ),
           const SizedBox(height: 18),
           const Text('Icon', style: _label),
           const SizedBox(height: 10),
@@ -687,22 +811,15 @@ class _CategoryFormState extends State<_CategoryForm> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final icon in categoryIcons)
+              for (final MapEntry(key: key, value: (icon, color))
+                  in categoryStyles.entries)
                 _IconChoice(
                   icon: icon,
-                  color: _color,
-                  selected: icon == _icon,
-                  onTap: () => setState(() => _icon = icon),
+                  color: color,
+                  selected: key == _icon,
+                  onTap: () => setState(() => _icon = key),
                 ),
             ],
-          ),
-          const SizedBox(height: 18),
-          AppTextField(
-            label: 'Monthly limit (optional)',
-            hint: '0.00',
-            prefixIcon: Icons.euro,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            controller: _limit,
           ),
           if (widget.note != null) ...[
             const SizedBox(height: 16),
@@ -710,7 +827,11 @@ class _CategoryFormState extends State<_CategoryForm> {
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
-                  const Icon(Icons.auto_awesome, size: 18, color: ExpenseColors.green),
+                  const Icon(
+                    Icons.auto_awesome,
+                    size: 18,
+                    color: ExpenseColors.green,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -738,40 +859,15 @@ class _CategoryFormState extends State<_CategoryForm> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: AppButton(label: widget.submitLabel, onPressed: _submit),
+                child: AppButton(
+                  label: widget.submitLabel,
+                  isLoading: _saving,
+                  onPressed: _submit,
+                ),
               ),
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ColourDot extends StatelessWidget {
-  const _ColourDot({
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: selected ? Border.all(color: Colors.white, width: 3) : null,
-          boxShadow: selected ? [BoxShadow(color: color, spreadRadius: 2)] : null,
-        ),
       ),
     );
   }
@@ -806,7 +902,11 @@ class _IconChoice extends StatelessWidget {
             width: selected ? 2 : 1,
           ),
         ),
-        child: Icon(icon, size: 22, color: selected ? color : ExpenseColors.label),
+        child: Icon(
+          icon,
+          size: 22,
+          color: selected ? color : ExpenseColors.label,
+        ),
       ),
     );
   }
@@ -816,6 +916,7 @@ class _IconChoice extends StatelessWidget {
 // 13 Delete category (confirm) / 14 Default category can't be deleted
 // ---------------------------------------------------------------------------
 
+/// «boundary» DeleteConfirmation (robustness diagram UC4).
 class _CategoryDialog extends StatelessWidget {
   const _CategoryDialog({
     required this.icon,

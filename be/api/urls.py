@@ -15,5 +15,6 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
 
+    path("", include("api.categorisation.urls")),
     path("", include(router.urls)),
 ]
