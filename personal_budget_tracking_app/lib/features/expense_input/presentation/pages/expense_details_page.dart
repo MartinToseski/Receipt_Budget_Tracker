@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
+import '../../../categories/category_store.dart';
 import '../../data/expense_service.dart';
 import '../../models/expense_model.dart';
 import 'edit_expense_page.dart';
@@ -87,27 +88,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     }).toList();
   }
 
-  IconData get _categoryIcon {
-    switch (_expense.category.toLowerCase()) {
-      case 'groceries':
-      case 'food':
-        return Icons.shopping_cart_outlined;
-      case 'transport':
-        return Icons.directions_car_outlined;
-      case 'subscriptions':
-        return Icons.music_note_outlined;
-      case 'health':
-        return Icons.medical_services_outlined;
-      case 'shopping':
-        return Icons.shopping_bag_outlined;
-      case 'entertainment':
-        return Icons.movie_outlined;
-      case 'education':
-        return Icons.school_outlined;
-      default:
-        return Icons.receipt_long_outlined;
-    }
-  }
+  IconData get _categoryIcon => expenseCategoryIcon(_expense.category);
 
   Future<void> _refreshExpense() async {
     final id = _expense.id;
@@ -148,6 +129,10 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
 
     if (picked == null || !mounted) return;
 
+    final category = CategoryStore.byName(picked);
+    // Same category as now: nothing to change.
+    if (category == null || category.name.toLowerCase() == _category.toLowerCase()) return;
+
     final id = _expense.id;
 
     if (id == null) {
@@ -164,19 +149,8 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     });
 
     try {
-      final updatedExpense = ExpenseRecord(
-        id: id,
-        merchant: _expense.merchant,
-        amount: _expense.amount,
-        date: _expense.date,
-        category: picked,
-        recurring: _expense.recurring,
-        items: _expense.items,
-        createdAt: _expense.createdAt,
-        updatedAt: _expense.updatedAt,
-      );
-
-      final saved = await _expenseService.updateExpense(updatedExpense);
+      await CategoryStore.service.assignToExpense(id, category.id!);
+      final saved = await _expenseService.getExpense(id);
 
       if (!mounted) return;
 

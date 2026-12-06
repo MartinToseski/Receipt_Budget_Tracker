@@ -168,3 +168,20 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.TokenAuthentication",
     ],
 }
+
+
+# Automatic categorisation (LLM). Read from the environment only; see be/.env.example.
+LLM_PROVIDER = os.environ.get('LLM_PROVIDER', 'openai_compatible')  # openai_compatible | fake | disabled
+LLM_BASE_URL = os.environ.get('LLM_BASE_URL', '')
+LLM_API_KEY = os.environ.get('LLM_API_KEY', '')  # empty key: categorisation is disabled
+LLM_MODEL = os.environ.get('LLM_MODEL', '')
+LLM_TIMEOUT_SECONDS = float(os.environ.get('LLM_TIMEOUT_SECONDS', '5'))
+LLM_MAX_RETRIES = int(os.environ.get('LLM_MAX_RETRIES', '1'))
+CATEGORISATION_RUN_INLINE = os.environ.get('CATEGORISATION_RUN_INLINE', '').lower() in ('1', 'true', 'yes')
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {'console': {'class': 'logging.StreamHandler'}},
+    'loggers': {'api.categorisation': {'handlers': ['console'], 'level': 'INFO'}},
+}
