@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/auth_service.dart';
@@ -15,6 +14,8 @@ import 'create_expense_page.dart';
 import 'scan_receipt_page.dart';
 import 'expense_details_page.dart';
 import 'expense_ui.dart';
+
+import 'recurring_expenses_page.dart';
 
 class ExpenseListPage extends StatefulWidget {
   const ExpenseListPage({super.key});
@@ -55,7 +56,8 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
       if (!mounted || savedUser == null) return;
 
       setState(() {
-        userName = savedUser['full_name']?.toString() ??
+        userName =
+            savedUser['full_name']?.toString() ??
             savedUser['name']?.toString() ??
             'User';
         userEmail = savedUser['email']?.toString() ?? '';
@@ -98,8 +100,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
 
   bool _isThisMonth(ExpenseRecord expense) {
     final now = DateTime.now();
-    return expense.date.year == now.year &&
-        expense.date.month == now.month;
+    return expense.date.year == now.year && expense.date.month == now.month;
   }
 
   List<ExpenseRecord> get filteredExpenses {
@@ -118,43 +119,38 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
     }).toList();
 
     result.sort((a, b) {
-    // First compare the actual expense dates.
-    final dateComparison = DateTime(
-      a.date.year,
-      a.date.month,
-      a.date.day,
-    ).compareTo(
-      DateTime(
-        b.date.year,
-        b.date.month,
-        b.date.day,
-      ),
-    );
+      // First compare the actual expense dates.
+      final dateComparison = DateTime(
+        a.date.year,
+        a.date.month,
+        a.date.day,
+      ).compareTo(DateTime(b.date.year, b.date.month, b.date.day));
 
-    if (dateComparison != 0) {
-      return _newestFirst ? -dateComparison : dateComparison;
-    }
+      if (dateComparison != 0) {
+        return _newestFirst ? -dateComparison : dateComparison;
+      }
 
-    // If expenses have the same date, use creation timestamps
-    // to establish a consistent order.
-    final aCreated = a.createdAt ?? a.date;
-    final bCreated = b.createdAt ?? b.date;
+      // If expenses have the same date, use creation timestamps
+      // to establish a consistent order.
+      final aCreated = a.createdAt ?? a.date;
+      final bCreated = b.createdAt ?? b.date;
 
-    final createdComparison = aCreated.compareTo(bCreated);
+      final createdComparison = aCreated.compareTo(bCreated);
 
-    return _newestFirst ? -createdComparison : createdComparison;
-  });
+      return _newestFirst ? -createdComparison : createdComparison;
+    });
 
     return result;
   }
 
   List<String> get availableCategories {
-    final categories = expenses
-        .map((expense) => expense.category.trim())
-        .where((category) => category.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    final categories =
+        expenses
+            .map((expense) => expense.category.trim())
+            .where((category) => category.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
 
     return categories;
   }
@@ -166,9 +162,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
   }
 
   int get uncategorisedCount {
-    return expenses
-        .where((expense) => expense.category.trim().isEmpty)
-        .length;
+    return expenses.where((expense) => expense.category.trim().isEmpty).length;
   }
 
   String _dateGroup(ExpenseRecord expense) {
@@ -185,8 +179,18 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
 
   String _formatDate(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
 
     return '${date.day} ${months[date.month - 1]} ${date.year}';
@@ -194,9 +198,18 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
 
   String _monthName(DateTime date) {
     const months = [
-      'January', 'February', 'March', 'April',
-      'May', 'June', 'July', 'August',
-      'September', 'October', 'November', 'December',
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
     ];
 
     return months[date.month - 1];
@@ -222,18 +235,14 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
   void openReceiptScanner() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => const ScanReceiptPage(),
-      ),
+      MaterialPageRoute(builder: (_) => const ScanReceiptPage()),
     );
   }
 
   Future<void> openExpenseDetails(ExpenseRecord expense) async {
     final result = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => ExpenseDetailsPage(expense: expense),
-      ),
+      MaterialPageRoute(builder: (_) => ExpenseDetailsPage(expense: expense)),
     );
 
     if (result == true && mounted) {
@@ -258,16 +267,16 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
         .toList();
 
     final sections = _newestFirst
-      ? [
-          MapEntry('Today', todayExpenses),
-          MapEntry('Yesterday', yesterdayExpenses),
-          MapEntry('Earlier', earlierExpenses),
-        ]
-      : [
-          MapEntry('Earlier', earlierExpenses),
-          MapEntry('Yesterday', yesterdayExpenses),
-          MapEntry('Today', todayExpenses),
-        ];
+        ? [
+            MapEntry('Today', todayExpenses),
+            MapEntry('Yesterday', yesterdayExpenses),
+            MapEntry('Earlier', earlierExpenses),
+          ]
+        : [
+            MapEntry('Earlier', earlierExpenses),
+            MapEntry('Yesterday', yesterdayExpenses),
+            MapEntry('Today', todayExpenses),
+          ];
 
     return Scaffold(
       backgroundColor: background,
@@ -284,15 +293,15 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(
-                              16, 16, 16, 110),
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
                           sliver: SliverList(
                             delegate: SliverChildListDelegate([
                               _buildHeader(),
                               const SizedBox(height: 18),
                               _buildSpendingCard(),
                               const SizedBox(height: 14),
-                              if (!_loading && _error == null &&
+                              if (!_loading &&
+                                  _error == null &&
                                   uncategorisedCount > 0) ...[
                                 _buildCategoryNotification(),
                                 const SizedBox(height: 14),
@@ -312,12 +321,12 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                               else if (visible.isEmpty)
                                 _buildEmptyState()
                               else ...[
-                                  for (final section in sections)
-                                    if (section.value.isNotEmpty) ...[
-                                      _buildSectionTitle(section.key),
-                                      ...section.value.map(_buildExpenseTile),
-                                      const SizedBox(height: 14),
-                                    ],
+                                for (final section in sections)
+                                  if (section.value.isNotEmpty) ...[
+                                    _buildSectionTitle(section.key),
+                                    ...section.value.map(_buildExpenseTile),
+                                    const SizedBox(height: 14),
+                                  ],
                               ],
                             ]),
                           ),
@@ -365,10 +374,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
       children: [
         Text(
           'Hi, $userName',
-          style: const TextStyle(
-            fontSize: 12,
-            color: Color(0xFF74817B),
-          ),
+          style: const TextStyle(fontSize: 12, color: Color(0xFF74817B)),
         ),
         Row(
           children: [
@@ -387,10 +393,19 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
               tooltip: 'Refresh expenses',
               icon: const Icon(Icons.refresh, color: dark),
             ),
-            UserProfileAvatar(
-              userName: userName,
-              userEmail: userEmail,
+            IconButton(
+              tooltip: 'Recurring expenses',
+              icon: const Icon(Icons.repeat),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const RecurringExpensesPage(),
+                  ),
+                );
+              },
             ),
+            UserProfileAvatar(userName: userName, userEmail: userEmail),
           ],
         ),
       ],
@@ -411,10 +426,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
         children: [
           Text(
             'Spent in ${_monthName(now)}',
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 12,
-            ),
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 4),
           Text(
@@ -428,10 +440,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
           const SizedBox(height: 8),
           Text(
             '${expenses.where(_isThisMonth).length} expenses this month',
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 11,
-            ),
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
           ),
         ],
       ),
@@ -440,10 +449,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
 
   Widget _buildCategoryNotification() {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 13,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       decoration: BoxDecoration(
         color: const Color(0xFFFFF3DC),
         borderRadius: BorderRadius.circular(15),
@@ -459,10 +465,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
           Expanded(
             child: Text(
               '$uncategorisedCount expenses need a category',
-              style: const TextStyle(
-                color: Color(0xFFAD6800),
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: Color(0xFFAD6800), fontSize: 12),
             ),
           ),
           TextButton(
@@ -492,15 +495,9 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
         children: [
           _filterChip('All'),
           const SizedBox(width: 7),
-          _filterChip(
-            'This month',
-            icon: Icons.calendar_today_outlined,
-          ),
+          _filterChip('This month', icon: Icons.calendar_today_outlined),
           const SizedBox(width: 7),
-          _filterChip(
-            'Category',
-            icon: Icons.keyboard_arrow_down,
-          ),
+          _filterChip('Category', icon: Icons.keyboard_arrow_down),
           const SizedBox(width: 7),
           _filterChip(
             _newestFirst ? 'Newest' : 'Oldest',
@@ -569,12 +566,8 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
         }
       },
       backgroundColor: selected ? green : Colors.white,
-      side: BorderSide(
-        color: selected ? green : const Color(0xFFE2E8E4),
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(25),
-      ),
+      side: BorderSide(color: selected ? green : const Color(0xFFE2E8E4)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
       avatar: icon == null
           ? null
           : Icon(
@@ -584,10 +577,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
             ),
       label: Text(
         label,
-        style: TextStyle(
-          color: selected ? Colors.white : dark,
-          fontSize: 12,
-        ),
+        style: TextStyle(color: selected ? Colors.white : dark, fontSize: 12),
       ),
     );
   }
@@ -620,11 +610,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
             CircleAvatar(
               radius: 21,
               backgroundColor: const Color(0xFFDCEDE5),
-              child: Icon(
-                icon,
-                color: const Color(0xFF20A477),
-                size: 21,
-              ),
+              child: Icon(icon, color: const Color(0xFF20A477), size: 21),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -697,19 +683,13 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
           const SizedBox(height: 12),
           const Text(
             'Could not load expenses',
-            style: TextStyle(
-              color: dark,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(color: dark, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),
           Text(
             _error ?? 'Unknown error',
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF7A8781),
-              fontSize: 12,
-            ),
+            style: const TextStyle(color: Color(0xFF7A8781), fontSize: 12),
           ),
           const SizedBox(height: 12),
           OutlinedButton(
@@ -734,18 +714,12 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
           const SizedBox(height: 12),
           const Text(
             'No expenses found',
-            style: TextStyle(
-              color: dark,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(color: dark, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),
           const Text(
             'Add an expense to see it here.',
-            style: TextStyle(
-              color: Color(0xFF7A8781),
-              fontSize: 12,
-            ),
+            style: TextStyle(color: Color(0xFF7A8781), fontSize: 12),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -763,25 +737,17 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
       height: 76,
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(
-          top: BorderSide(color: Color(0xFFE8EDE9)),
-        ),
+        border: Border(top: BorderSide(color: Color(0xFFE8EDE9))),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _navItem(
-            Icons.receipt_long_outlined,
-            'Expenses',
-            active: true,
-          ),
+          _navItem(Icons.receipt_long_outlined, 'Expenses', active: true),
           InkWell(
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const CategoriesPage(),
-                ),
+                MaterialPageRoute(builder: (_) => const CategoriesPage()),
               );
             },
             child: _navItem(Icons.sell_outlined, 'Categories'),
@@ -813,9 +779,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const InsightsPage(),
-                ),
+                MaterialPageRoute(builder: (_) => const InsightsPage()),
               );
             },
             child: _navItem(Icons.bar_chart_outlined, 'Insights'),
@@ -824,9 +788,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const ChallengesPage(),
-                ),
+                MaterialPageRoute(builder: (_) => const ChallengesPage()),
               );
             },
             child: _navItem(Icons.emoji_events_outlined, 'Challenges'),
@@ -836,29 +798,20 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
     );
   }
 
-  Widget _navItem(
-    IconData icon,
-    String label, {
-    bool active = false,
-  }) {
+  Widget _navItem(IconData icon, String label, {bool active = false}) {
     return Opacity(
       opacity: active ? 1 : 0.45,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            icon,
-            color: active ? green : const Color(0xFF53615B),
-            size: 22,
-          ),
+          Icon(icon, color: active ? green : const Color(0xFF53615B), size: 22),
           const SizedBox(height: 4),
           Text(
             label,
             style: TextStyle(
               color: active ? green : const Color(0xFF53615B),
               fontSize: 10,
-              fontWeight:
-                  active ? FontWeight.bold : FontWeight.normal,
+              fontWeight: active ? FontWeight.bold : FontWeight.normal,
             ),
           ),
         ],

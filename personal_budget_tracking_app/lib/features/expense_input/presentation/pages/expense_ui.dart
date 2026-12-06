@@ -73,10 +73,30 @@ const demoExpenseExtras = <String, DemoExpenseExtras>{
     location: 'Savanorių pr.',
     source: 'Scanned receipt',
     items: [
-      ReceiptLineItem(name: 'Milk 2.5% 1 L', detail: '2 × €1.19', amount: 2.38, category: 'Groceries'),
-      ReceiptLineItem(name: 'Chicken fillet', detail: '0.82 kg × €8.99', amount: 7.37, category: 'Groceries'),
-      ReceiptLineItem(name: 'Dish soap', detail: '1 × €2.49', amount: 2.49, category: 'Housing'),
-      ReceiptLineItem(name: 'Other items', detail: '6 items', amount: 21.93, isSummary: true),
+      ReceiptLineItem(
+        name: 'Milk 2.5% 1 L',
+        detail: '2 × €1.19',
+        amount: 2.38,
+        category: 'Groceries',
+      ),
+      ReceiptLineItem(
+        name: 'Chicken fillet',
+        detail: '0.82 kg × €8.99',
+        amount: 7.37,
+        category: 'Groceries',
+      ),
+      ReceiptLineItem(
+        name: 'Dish soap',
+        detail: '1 × €2.49',
+        amount: 2.49,
+        category: 'Housing',
+      ),
+      ReceiptLineItem(
+        name: 'Other items',
+        detail: '6 items',
+        amount: 21.93,
+        isSummary: true,
+      ),
     ],
   ),
   'Caffeine': DemoExpenseExtras(
@@ -92,7 +112,12 @@ const demoExpenseExtras = <String, DemoExpenseExtras>{
     location: 'Kaunas',
     source: 'Added manually',
     items: [
-      ReceiptLineItem(name: 'Ride', detail: '4.2 km', amount: 6.40, category: 'Transport'),
+      ReceiptLineItem(
+        name: 'Ride',
+        detail: '4.2 km',
+        amount: 6.40,
+        category: 'Transport',
+      ),
     ],
   ),
   'Spotify': DemoExpenseExtras(
@@ -100,7 +125,12 @@ const demoExpenseExtras = <String, DemoExpenseExtras>{
     location: 'Online',
     source: 'Recurring expense',
     items: [
-      ReceiptLineItem(name: 'Premium Individual', detail: '1 month', amount: 10.99, category: 'Subscriptions'),
+      ReceiptLineItem(
+        name: 'Premium Individual',
+        detail: '1 month',
+        amount: 10.99,
+        category: 'Subscriptions',
+      ),
     ],
   ),
   'Lidl': DemoExpenseExtras(
@@ -108,10 +138,30 @@ const demoExpenseExtras = <String, DemoExpenseExtras>{
     location: 'Pramonės pr.',
     source: 'Scanned receipt',
     items: [
-      ReceiptLineItem(name: 'Pasta', detail: '2 × €1.49', amount: 2.98, category: 'Groceries'),
-      ReceiptLineItem(name: 'Tomatoes', detail: '0.95 kg × €2.99', amount: 2.84, category: 'Groceries'),
-      ReceiptLineItem(name: 'Laundry detergent', detail: '1 × €8.99', amount: 8.99, category: 'Housing'),
-      ReceiptLineItem(name: 'Other items', detail: '4 items', amount: 6.72, isSummary: true),
+      ReceiptLineItem(
+        name: 'Pasta',
+        detail: '2 × €1.49',
+        amount: 2.98,
+        category: 'Groceries',
+      ),
+      ReceiptLineItem(
+        name: 'Tomatoes',
+        detail: '0.95 kg × €2.99',
+        amount: 2.84,
+        category: 'Groceries',
+      ),
+      ReceiptLineItem(
+        name: 'Laundry detergent',
+        detail: '1 × €8.99',
+        amount: 8.99,
+        category: 'Housing',
+      ),
+      ReceiptLineItem(
+        name: 'Other items',
+        detail: '4 items',
+        amount: 6.72,
+        isSummary: true,
+      ),
     ],
   ),
 };
@@ -123,15 +173,26 @@ const demoExpenseExtras = <String, DemoExpenseExtras>{
 String formatEuro(double amount) => '€${amount.toStringAsFixed(2)}';
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 String formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
 String formatDateWithToday(DateTime d) {
   final now = DateTime.now();
-  final isToday = d.year == now.year && d.month == now.month && d.day == now.day;
+  final isToday =
+      d.year == now.year && d.month == now.month && d.day == now.day;
   return isToday ? 'Today, ${formatDate(d)}' : formatDate(d);
 }
 
@@ -238,8 +299,7 @@ IconData expenseCategoryIcon(String category) {
     return Icons.medical_services_outlined;
   }
 
-  if (value.contains('shopping') ||
-      value.contains('clothing')) {
+  if (value.contains('shopping') || value.contains('clothing')) {
     return Icons.shopping_bag_outlined;
   }
 
@@ -301,9 +361,8 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
     int rank(Category c) =>
         c.name == widget.suggested ? 0 : (c.isDefault ? 2 : 1);
     return [...CategoryStore.categories]..sort(
-      (a, b) => rank(a) != rank(b)
-          ? rank(a) - rank(b)
-          : a.name.compareTo(b.name),
+      (a, b) =>
+          rank(a) != rank(b) ? rank(a) - rank(b) : a.name.compareTo(b.name),
     );
   }
 
@@ -345,14 +404,20 @@ class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
                 const SizedBox(height: 4),
                 Text(
                   widget.subtitle!,
-                  style: const TextStyle(color: ExpenseColors.muted, fontSize: 13),
+                  style: const TextStyle(
+                    color: ExpenseColors.muted,
+                    fontSize: 13,
+                  ),
                 ),
               ],
               const SizedBox(height: 8),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(_error!, style: const TextStyle(color: ExpenseColors.danger)),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(color: ExpenseColors.danger),
+                  ),
                 )
               else if (categories.isEmpty)
                 const Padding(
@@ -516,7 +581,10 @@ void showCategorisedToast(
                   const SizedBox(height: 2),
                   Text(
                     detail,
-                    style: const TextStyle(color: Color(0xFFB9C6C1), fontSize: 12),
+                    style: const TextStyle(
+                      color: Color(0xFFB9C6C1),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
@@ -595,7 +663,10 @@ class BubbleInputTheme extends StatelessWidget {
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 16,
+          ),
           hintStyle: const TextStyle(color: ExpenseColors.hint),
           prefixIconColor: ExpenseColors.muted,
           suffixIconColor: ExpenseColors.muted,
@@ -633,7 +704,8 @@ class AppPickerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = child ??
+    final content =
+        child ??
         (value == null
             ? null
             : Text(value!, style: Theme.of(context).textTheme.bodyLarge));
@@ -712,7 +784,10 @@ class CategoryPill extends StatelessWidget {
           Container(
             width: 5,
             height: 5,
-            decoration: BoxDecoration(color: foreground, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: foreground,
+              shape: BoxShape.circle,
+            ),
           ),
           const SizedBox(width: 5),
           Text(
@@ -756,11 +831,7 @@ class AddItemButton extends StatelessWidget {
 
 /// Big centred "€0.00" amount input.
 class AmountInput extends StatelessWidget {
-  const AmountInput({
-    super.key,
-    required this.controller,
-    this.enabled = true,
-  });
+  const AmountInput({super.key, required this.controller, this.enabled = true});
 
   final TextEditingController controller;
   final bool enabled;
@@ -779,8 +850,8 @@ class AmountInput extends StatelessWidget {
           color: !enabled
               ? ExpenseColors.muted
               : empty
-                  ? ExpenseColors.hint
-                  : ExpenseColors.dark,
+              ? ExpenseColors.hint
+              : ExpenseColors.dark,
         );
 
         return Column(

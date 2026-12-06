@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../core/services/auth_service.dart';
 import '../features/auth/presentation/pages/login_page.dart';
 import '../features/expense_input/presentation/pages/expense_list_page.dart';
@@ -47,9 +48,7 @@ class _BudgetTrackerAppState extends State<BudgetTrackerApp> {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(),
-              ),
+              body: Center(child: CircularProgressIndicator()),
             );
           }
 

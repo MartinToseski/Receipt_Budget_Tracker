@@ -1,5 +1,5 @@
-
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -13,8 +13,7 @@ class AuthService {
     defaultValue: 'http://127.0.0.1:8000',
   );
 
-  static const FlutterSecureStorage _storage =
-      FlutterSecureStorage();
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
 
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'auth_user';
@@ -83,17 +82,19 @@ class AuthService {
     required String password,
   }) async {
     try {
-      final response = await http.post(
-        _endpoint('/api/login/'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'email': email.trim(),
-          'password': password,
-        }),
-      );
+      final response = await http
+          .post(
+            _endpoint('/api/login/'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'email': email.trim(),
+              'password': password,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
 
       final data = _decodeResponse(response);
 
@@ -105,21 +106,13 @@ class AuthService {
           throw Exception('Invalid login response from server.');
         }
 
-        await _storage.write(
-          key: _tokenKey,
-          value: token,
-        );
-
-        await _storage.write(
-          key: _userKey,
-          value: jsonEncode(user),
-        );
+        await _storage.write(key: _tokenKey, value: token);
+        await _storage.write(key: _userKey, value: jsonEncode(user));
 
         return data;
       }
 
-      if (response.statusCode == 400 ||
-          response.statusCode == 401) {
+      if (response.statusCode == 400 || response.statusCode == 401) {
         throw AuthException(_errorMessage(data));
       }
 
@@ -128,6 +121,10 @@ class AuthService {
       );
     } on AuthException {
       rethrow;
+    } on TimeoutException {
+      throw Exception(
+        'The login request timed out. Check the server connection.',
+      );
     } on FormatException {
       throw Exception('The server returned an invalid response.');
     } on http.ClientException {
@@ -190,10 +187,7 @@ class AuthService {
       if (response.statusCode == 200) {
         final user = _decodeResponse(response);
 
-        await _storage.write(
-          key: _userKey,
-          value: jsonEncode(user),
-        );
+        await _storage.write(key: _userKey, value: jsonEncode(user));
 
         return user;
       }
@@ -203,17 +197,11 @@ class AuthService {
         return null;
       }
 
-      throw Exception(
-        'Unable to verify your login session.',
-      );
+      throw Exception('Unable to verify your login session.');
     } on http.ClientException {
-      throw Exception(
-        'Unable to connect to the authentication server.',
-      );
+      throw Exception('Unable to connect to the authentication server.');
     } on FormatException {
-      throw Exception(
-        'The server returned an invalid response.',
-      );
+      throw Exception('The server returned an invalid response.');
     }
   }
 
@@ -235,16 +223,11 @@ class AuthService {
         },
       );
 
-      if (response.statusCode != 200 &&
-          response.statusCode != 401) {
-        throw Exception(
-          'Unable to log out from the server.',
-        );
+      if (response.statusCode != 200 && response.statusCode != 401) {
+        throw Exception('Unable to log out from the server.');
       }
     } on http.ClientException {
-      throw Exception(
-        'Unable to contact the server. Please try again.',
-      );
+      throw Exception('Unable to contact the server. Please try again.');
     } finally {
       await clearSession();
     }
@@ -267,15 +250,11 @@ class AuthService {
   }
 
   // DECODE SERVER RESPONSE
-  Map<String, dynamic> _decodeResponse(
-    http.Response response,
-  ) {
+  Map<String, dynamic> _decodeResponse(http.Response response) {
     final decoded = jsonDecode(response.body);
 
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException(
-        'Invalid server response.',
-      );
+      throw const FormatException('Invalid server response.');
     }
 
     return decoded;
@@ -287,15 +266,17 @@ class AuthService {
       return data['detail'].toString();
     }
 
-    return data.entries.map((entry) {
-      final value = entry.value;
+    return data.entries
+        .map((entry) {
+          final value = entry.value;
 
-      if (value is List) {
-        return value.join(' ');
-      }
+          if (value is List) {
+            return value.join(' ');
+          }
 
-      return value.toString();
-    }).join('\n');
+          return value.toString();
+        })
+        .join('\n');
   }
 }
 
@@ -316,15 +297,17 @@ class RegistrationException implements Exception {
   final Map<String, dynamic> errors;
 
   String get message {
-    return errors.entries.map((entry) {
-      final value = entry.value;
+    return errors.entries
+        .map((entry) {
+          final value = entry.value;
 
-      if (value is List) {
-        return value.join(' ');
-      }
+          if (value is List) {
+            return value.join(' ');
+          }
 
-      return value.toString();
-    }).join('\n');
+          return value.toString();
+        })
+        .join('\n');
   }
 
   @override

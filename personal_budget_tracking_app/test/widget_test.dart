@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../lib/app/app.dart';
+import 'package:personal_budget_tracking_app/app/app.dart';
 
 void main() {
   testWidgets('Login page renders correctly', (WidgetTester tester) async {

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
@@ -67,10 +66,8 @@ class ExpenseFormState extends State<ExpenseForm> {
   bool _addingItem = false;
   int? _editingItemIndex;
 
-  double get _itemsTotal => _items.fold<double>(
-        0,
-        (total, item) => total + item.amount,
-      );
+  double get _itemsTotal =>
+      _items.fold<double>(0, (total, item) => total + item.amount);
 
   void _syncAmountWithItems() {
     // An empty item list means the amount is manually editable again.
@@ -119,10 +116,7 @@ class ExpenseFormState extends State<ExpenseForm> {
   }
 
   Future<void> _pickCategory() async {
-    final picked = await showCategoryPicker(
-      context,
-      current: _category,
-    );
+    final picked = await showCategoryPicker(context, current: _category);
 
     if (picked != null && mounted) {
       setState(() {
@@ -166,17 +160,13 @@ class ExpenseFormState extends State<ExpenseForm> {
     final merchant = _merchantController.text.trim();
 
     final amount = _items.isNotEmpty
-      ? _itemsTotal
-      : double.tryParse(
-          _amountController.text.trim().replaceAll(',', '.'),
-        );
+        ? _itemsTotal
+        : double.tryParse(_amountController.text.trim().replaceAll(',', '.'));
 
     if (amount == null || !amount.isFinite || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Enter a valid expense amount greater than zero.',
-          ),
+          content: Text('Enter a valid expense amount greater than zero.'),
         ),
       );
       return;
@@ -285,8 +275,7 @@ class ExpenseFormState extends State<ExpenseForm> {
                       _ItemInputCard(
                         key: ValueKey('edit-$_editingItemIndex'),
                         initialItem: _items[_editingItemIndex!],
-                        onSave: (item) =>
-                            _updateItem(_editingItemIndex!, item),
+                        onSave: (item) => _updateItem(_editingItemIndex!, item),
                         onCancel: () {
                           setState(() {
                             _editingItemIndex = null;
@@ -362,7 +351,7 @@ class _ItemInputCardState extends State<_ItemInputCard> {
     final match = item == null
         ? null
         : RegExp(r'^([\d.,]+)\s*([a-zA-Z]+)?\s*[×x]\s*€?\s*([\d.,]+)$')
-            .firstMatch(item.detail.trim());
+              .firstMatch(item.detail.trim());
 
     _quantityUnit = match?.group(2) ?? '';
     _nameController = TextEditingController(text: item?.name ?? '');
@@ -370,7 +359,8 @@ class _ItemInputCardState extends State<_ItemInputCard> {
       text: match?.group(1)?.replaceAll(',', '.') ?? '1',
     );
     _priceController = TextEditingController(
-      text: match?.group(3)?.replaceAll(',', '.') ??
+      text:
+          match?.group(3)?.replaceAll(',', '.') ??
           item?.amount.toStringAsFixed(2) ??
           '',
     );
@@ -385,10 +375,7 @@ class _ItemInputCardState extends State<_ItemInputCard> {
   }
 
   double _parse(TextEditingController controller) {
-    return double.tryParse(
-          controller.text.trim().replaceAll(',', '.'),
-        ) ??
-        0;
+    return double.tryParse(controller.text.trim().replaceAll(',', '.')) ?? 0;
   }
 
   void _submit() {
@@ -412,14 +399,13 @@ class _ItemInputCardState extends State<_ItemInputCard> {
         ? quantity.toInt().toString()
         : quantity.toString();
 
-    final lineAmount = double.parse(
-      (quantity * price).toStringAsFixed(2),
-    );
+    final lineAmount = double.parse((quantity * price).toStringAsFixed(2));
 
     widget.onSave(
       ReceiptLineItem(
         name: name,
-        detail: '$quantityText${_quantityUnit.isEmpty ? '' : ' $_quantityUnit'} × ${formatEuro(price)}',
+        detail:
+            '$quantityText${_quantityUnit.isEmpty ? '' : ' $_quantityUnit'} × ${formatEuro(price)}',
         amount: lineAmount,
         category: widget.initialItem?.category,
         isSummary: widget.initialItem?.isSummary ?? false,
@@ -489,7 +475,9 @@ class _ItemInputCardState extends State<_ItemInputCard> {
               const SizedBox(width: 12),
               Expanded(
                 child: AppButton(
-                  label: widget.initialItem == null ? 'Add item' : 'Save changes',
+                  label: widget.initialItem == null
+                      ? 'Add item'
+                      : 'Save changes',
                   icon: widget.initialItem == null ? Icons.add : Icons.check,
                   onPressed: _submit,
                 ),

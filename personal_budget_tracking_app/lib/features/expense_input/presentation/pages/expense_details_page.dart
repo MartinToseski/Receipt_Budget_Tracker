@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
@@ -16,10 +15,7 @@ export 'expense_ui.dart' show ReceiptLineItem;
 // ---------------------------------------------------------------------------
 
 class ExpenseDetailsPage extends StatefulWidget {
-  const ExpenseDetailsPage({
-    super.key,
-    required this.expense,
-  });
+  const ExpenseDetailsPage({super.key, required this.expense});
 
   final ExpenseRecord expense;
 
@@ -106,9 +102,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to refresh expense: $error'),
-        ),
+        SnackBar(content: Text('Unable to refresh expense: $error')),
       );
     }
   }
@@ -123,23 +117,22 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     final picked = await showCategoryPicker(
       context,
       current: _expense.category.isEmpty ? null : _expense.category,
-      subtitle:
-          '${_expense.merchant} · ${formatEuro(_expense.amount)}',
+      subtitle: '${_expense.merchant} · ${formatEuro(_expense.amount)}',
     );
 
     if (picked == null || !mounted) return;
 
     final category = CategoryStore.byName(picked);
     // Same category as now: nothing to change.
-    if (category == null || category.name.toLowerCase() == _category.toLowerCase()) return;
+    if (category == null ||
+        category.name.toLowerCase() == _category.toLowerCase())
+      return;
 
     final id = _expense.id;
 
     if (id == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This expense does not have a valid ID.'),
-        ),
+        const SnackBar(content: Text('This expense does not have a valid ID.')),
       );
       return;
     }
@@ -159,18 +152,14 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
         _hasChanges = true;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Category updated to $picked.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Category updated to $picked.')));
     } catch (error) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to update category: $error'),
-        ),
+        SnackBar(content: Text('Unable to update category: $error')),
       );
     } finally {
       if (mounted) {
@@ -188,9 +177,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   Future<void> _openEdit() async {
     final result = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
-        builder: (_) => EditExpensePage(expense: _expense),
-      ),
+      MaterialPageRoute(builder: (_) => EditExpensePage(expense: _expense)),
     );
 
     if (result == true && mounted) {
@@ -221,9 +208,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
 
     if (id == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('This expense does not have a valid ID.'),
-        ),
+        const SnackBar(content: Text('This expense does not have a valid ID.')),
       );
       return;
     }
@@ -247,9 +232,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to delete expense: $error'),
-        ),
+        SnackBar(content: Text('Unable to delete expense: $error')),
       );
     }
   }
@@ -270,53 +253,52 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
         _isHandlingPop = true;
         _returnToList();
       },
-      child: 
-        Scaffold(
-          appBar: expenseAppBar(
-            title: const Text('Expense'),
-            actions: [
-              IconButton(
-                tooltip: 'Edit',
-                onPressed: _openEdit,
-                icon: const Icon(Icons.edit_outlined),
-              ),
-              IconButton(
-                tooltip: 'Delete',
-                onPressed: _isDeleting ? null : _confirmDelete,
-                icon: const Icon(
-                  Icons.delete_outline,
-                  color: ExpenseColors.danger,
-                ),
+      child: Scaffold(
+        appBar: expenseAppBar(
+          title: const Text('Expense'),
+          actions: [
+            IconButton(
+              tooltip: 'Edit',
+              onPressed: _openEdit,
+              icon: const Icon(Icons.edit_outlined),
             ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildHeader(),
-                  const SizedBox(height: 22),
-                  _buildInfoCard(),
-                  if (items.isNotEmpty) ...[
-                    const SizedBox(height: 14),
-                    _buildItemsCard(items),
+            IconButton(
+              tooltip: 'Delete',
+              onPressed: _isDeleting ? null : _confirmDelete,
+              icon: const Icon(
+                Icons.delete_outline,
+                color: ExpenseColors.danger,
+              ),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 500),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeader(),
+                    const SizedBox(height: 22),
+                    _buildInfoCard(),
+                    if (items.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _buildItemsCard(items),
+                    ],
+                    if (_expense.recurring) ...[
+                      const SizedBox(height: 14),
+                      _buildRecurringCard(),
+                    ],
                   ],
-                  if (_expense.recurring) ...[
-                    const SizedBox(height: 14),
-                    _buildRecurringCard(),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
     );
   }
 
@@ -330,11 +312,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
             color: ExpenseColors.greenSoft,
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Icon(
-            _categoryIcon,
-            color: ExpenseColors.green,
-            size: 28,
-          ),
+          child: Icon(_categoryIcon, color: ExpenseColors.green, size: 28),
         ),
         const SizedBox(height: 10),
         Text(
@@ -368,10 +346,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           _InfoRow(
             icon: Icons.calendar_today_outlined,
             label: 'Date',
-            value: Text(
-              formatDate(_expense.date),
-              style: _valueStyle,
-            ),
+            value: Text(formatDate(_expense.date), style: _valueStyle),
           ),
           _InfoRow(
             icon: Icons.storefront_outlined,
@@ -391,9 +366,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                    ),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : InkWell(
                     onTap: _changeCategory,
@@ -421,10 +394,11 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           _InfoRow(
             icon: Icons.receipt_long_outlined,
             label: 'Source',
-            value: const Text(
-              'Added manually',
-              style: _valueStyle,
-            ),
+            value: Text(switch (_expense.source) {
+              'receipt' => 'Scanned receipt',
+              'recurring' => 'Recurring expense',
+              _ => 'Added manually',
+            }, style: _valueStyle),
             showDivider: false,
           ),
         ],
@@ -453,10 +427,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           ),
           const SizedBox(height: 4),
           for (var i = 0; i < items.length; i++)
-            _ItemRow(
-              item: items[i],
-              showDivider: i < items.length - 1,
-            ),
+            _ItemRow(item: items[i], showDivider: i < items.length - 1),
         ],
       ),
     );
@@ -467,11 +438,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
       padding: const EdgeInsets.all(16),
       child: const Row(
         children: [
-          Icon(
-            Icons.repeat,
-            color: ExpenseColors.green,
-            size: 20,
-          ),
+          Icon(Icons.repeat, color: ExpenseColors.green, size: 20),
           SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -494,10 +461,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
 // ---------------------------------------------------------------------------
 
 class DeleteExpenseDialog extends StatelessWidget {
-  const DeleteExpenseDialog({
-    super.key,
-    required this.expense,
-  });
+  const DeleteExpenseDialog({super.key, required this.expense});
 
   final ExpenseRecord expense;
 
@@ -507,9 +471,7 @@ class DeleteExpenseDialog extends StatelessWidget {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 36),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(22),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
         child: Column(
@@ -569,9 +531,7 @@ class DeleteExpenseDialog extends StatelessWidget {
                       ),
                       child: const Text(
                         'Delete',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),
@@ -633,11 +593,7 @@ class _InfoRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 13),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 18,
-                color: ExpenseColors.muted,
-              ),
+              Icon(icon, size: 18, color: ExpenseColors.muted),
               const SizedBox(width: 10),
               Text(
                 label,
@@ -648,29 +604,19 @@ class _InfoRow extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: value,
-                ),
+                child: Align(alignment: Alignment.centerRight, child: value),
               ),
             ],
           ),
         ),
-        if (showDivider)
-          const Divider(
-            height: 1,
-            color: ExpenseColors.divider,
-          ),
+        if (showDivider) const Divider(height: 1, color: ExpenseColors.divider),
       ],
     );
   }
 }
 
 class _ItemRow extends StatelessWidget {
-  const _ItemRow({
-    required this.item,
-    required this.showDivider,
-  });
+  const _ItemRow({required this.item, required this.showDivider});
 
   final ReceiptLineItem item;
   final bool showDivider;
@@ -725,11 +671,7 @@ class _ItemRow extends StatelessWidget {
             ],
           ),
         ),
-        if (showDivider)
-          const Divider(
-            height: 1,
-            color: ExpenseColors.divider,
-          ),
+        if (showDivider) const Divider(height: 1, color: ExpenseColors.divider),
       ],
     );
   }

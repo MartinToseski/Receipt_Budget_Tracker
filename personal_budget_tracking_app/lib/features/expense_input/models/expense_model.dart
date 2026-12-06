@@ -8,6 +8,7 @@ class ExpenseRecord {
   final List<ExpenseItemRecord> items;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final String source;
 
   const ExpenseRecord({
     required this.id,
@@ -19,6 +20,7 @@ class ExpenseRecord {
     this.items = const [],
     this.createdAt,
     this.updatedAt,
+    this.source = 'manual',
   });
 
   factory ExpenseRecord.fromJson(Map<String, dynamic> json) {
@@ -29,11 +31,10 @@ class ExpenseRecord {
       date: DateTime.parse(json['date'].toString()),
       category: json['category']?.toString() ?? '',
       recurring: json['recurring'] as bool? ?? false,
+      source: json['source']?.toString() ?? 'manual',
       items: (json['items'] as List<dynamic>? ?? [])
           .map(
-            (item) => ExpenseItemRecord.fromJson(
-              item as Map<String, dynamic>,
-            ),
+            (item) => ExpenseItemRecord.fromJson(item as Map<String, dynamic>),
           )
           .toList(),
       createdAt: json['created_at'] == null
@@ -54,16 +55,14 @@ class ExpenseRecord {
       'category': category,
       'recurring': recurring,
       'items': items.map((item) => item.toJson()).toList(),
+      'source': source,
     };
   }
 
   double get calculatedTotal {
     if (items.isEmpty) return amount;
 
-    return items.fold<double>(
-      0,
-      (total, item) => total + item.amount,
-    );
+    return items.fold<double>(0, (total, item) => total + item.amount);
   }
 
   static String _formatDate(DateTime date) {

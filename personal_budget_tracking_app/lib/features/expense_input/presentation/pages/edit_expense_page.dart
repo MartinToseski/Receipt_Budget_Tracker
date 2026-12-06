@@ -1,17 +1,12 @@
-
 import 'package:flutter/material.dart';
 
 import '../../data/expense_service.dart';
 import '../../models/expense_model.dart';
-import 'expense_details_page.dart';
 import 'expense_form.dart';
 import 'expense_ui.dart';
 
 class EditExpensePage extends StatefulWidget {
-  const EditExpensePage({
-    super.key,
-    required this.expense,
-  });
+  const EditExpensePage({super.key, required this.expense});
 
   final ExpenseRecord expense;
 
@@ -21,8 +16,7 @@ class EditExpensePage extends StatefulWidget {
 
 class _EditExpensePageState extends State<EditExpensePage> {
   final ExpenseService _expenseService = ExpenseService();
-  final GlobalKey<ExpenseFormState> _formKey =
-      GlobalKey<ExpenseFormState>();
+  final GlobalKey<ExpenseFormState> _formKey = GlobalKey<ExpenseFormState>();
 
   bool _isSaving = false;
 
@@ -44,13 +38,10 @@ class _EditExpensePageState extends State<EditExpensePage> {
       id: id,
       merchant: data.merchant.trim(),
       amount: data.items.isNotEmpty
-      ? data.items.fold<double>(
-          0,
-          (total, item) => total + item.amount,
-        )
-      : data.amount,
+          ? data.items.fold<double>(0, (total, item) => total + item.amount)
+          : data.amount,
       date: data.date,
-      category: data.category ?? '',
+      category: data.category,
       recurring: data.recurring,
       items: data.items.map((item) {
         return ExpenseItemRecord(
@@ -108,18 +99,16 @@ class _EditExpensePageState extends State<EditExpensePage> {
           initialAmount: expense.calculatedTotal,
           initialMerchant: expense.merchant,
           initialDate: expense.date,
-          initialCategory:
-              expense.category.isEmpty ? null : expense.category,
+          initialCategory: expense.category.isEmpty ? null : expense.category,
           initialRecurring: expense.recurring,
-          initialItems: expense.items
-              .where((item) => !item.isSummary)
-              .map((item) {
+          initialItems: expense.items.where((item) => !item.isSummary).map((
+            item,
+          ) {
             return ReceiptLineItem(
               name: item.name,
               detail: item.detail,
               amount: item.amount,
-              category:
-                  item.category.isEmpty ? null : item.category,
+              category: item.category.isEmpty ? null : item.category,
               isSummary: item.isSummary,
             );
           }).toList(),

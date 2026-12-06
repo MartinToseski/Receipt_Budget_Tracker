@@ -264,14 +264,19 @@ class _InsightsPageState extends State<InsightsPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.receipt_long_outlined, color: _muted),
-                          Text('Expenses', style: TextStyle(fontSize: 10, color: _muted)),
+                          Text(
+                            'Expenses',
+                            style: TextStyle(fontSize: 10, color: _muted),
+                          ),
                         ],
                       ),
                     ),
                     TextButton(
                       onPressed: () => Navigator.pushReplacement(
                         context,
-                        MaterialPageRoute(builder: (_) => const CategoriesPage()),
+                        MaterialPageRoute(
+                          builder: (_) => const CategoriesPage(),
+                        ),
                       ),
                       child: const Column(
                         mainAxisSize: MainAxisSize.min,
@@ -306,7 +311,9 @@ class _InsightsPageState extends State<InsightsPage> {
                     TextButton(
                       onPressed: () => Navigator.pushReplacement(
                         context,
-                        MaterialPageRoute(builder: (_) => const ChallengesPage()),
+                        MaterialPageRoute(
+                          builder: (_) => const ChallengesPage(),
+                        ),
                       ),
                       child: const Column(
                         mainAxisSize: MainAxisSize.min,

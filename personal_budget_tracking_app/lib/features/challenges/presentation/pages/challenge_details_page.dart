@@ -6,10 +6,7 @@ import 'leaderboard_page.dart';
 import 'participants_page.dart';
 
 class ChallengeDetailsPage extends StatefulWidget {
-  const ChallengeDetailsPage({
-    super.key,
-    required this.challengeId,
-  });
+  const ChallengeDetailsPage({super.key, required this.challengeId});
 
   final String challengeId;
 
@@ -60,11 +57,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                     color: dangerSoft,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.logout,
-                    color: danger,
-                    size: 26,
-                  ),
+                  child: const Icon(Icons.logout, color: danger, size: 26),
                 ),
                 const SizedBox(height: 16),
                 const Text(
@@ -79,11 +72,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                 const SizedBox(height: 12),
                 const Text(
                   'You’ll be removed from the participant list and the leaderboard. You can sign up again before it starts.',
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 14,
-                    height: 1.4,
-                  ),
+                  style: TextStyle(color: muted, fontSize: 14, height: 1.4),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),
@@ -118,7 +107,9 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                         child: FilledButton(
                           onPressed: () {
                             Navigator.pop(context); // close dialog
-                            ChallengeStore.withdrawChallenge(widget.challengeId);
+                            ChallengeStore.withdrawChallenge(
+                              widget.challengeId,
+                            );
                             Navigator.pop(context); // back to list
                           },
                           style: FilledButton.styleFrom(
@@ -325,7 +316,11 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                   if (c.isOrganiser)
                     IconButton(
                       onPressed: _showDeleteDialog,
-                      icon: const Icon(Icons.delete_outline, color: danger, size: 24),
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: danger,
+                        size: 24,
+                      ),
                     ),
                 ],
               ),
@@ -390,14 +385,21 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                     if (c.isJoined) ...[
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFDDF2EA),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.emoji_events_outlined, color: green, size: 22),
+                            const Icon(
+                              Icons.emoji_events_outlined,
+                              color: green,
+                              size: 22,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
@@ -424,13 +426,19 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: border.withValues(alpha: 0.6)),
+                        border: Border.all(
+                          color: border.withValues(alpha: 0.6),
+                        ),
                       ),
                       child: Column(
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.person_outline, color: muted, size: 20),
+                              const Icon(
+                                Icons.person_outline,
+                                color: muted,
+                                size: 20,
+                              ),
                               const SizedBox(width: 10),
                               const Text(
                                 'Organiser',
@@ -466,7 +474,11 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                           ),
                           Row(
                             children: [
-                              const Icon(Icons.calendar_today_outlined, color: muted, size: 18),
+                              const Icon(
+                                Icons.calendar_today_outlined,
+                                color: muted,
+                                size: 18,
+                              ),
                               const SizedBox(width: 10),
                               const Text(
                                 'Dates',
@@ -528,15 +540,17 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
             // Bottom Actions Area
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: background,
-              ),
+              decoration: const BoxDecoration(color: background),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   TextButton.icon(
                     onPressed: _openLeaderboard,
-                    icon: const Icon(Icons.bar_chart_outlined, color: green, size: 20),
+                    icon: const Icon(
+                      Icons.bar_chart_outlined,
+                      color: green,
+                      size: 20,
+                    ),
                     label: const Text(
                       'View leaderboard',
                       style: TextStyle(
@@ -561,7 +575,11 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                                   borderRadius: BorderRadius.circular(26),
                                 ),
                               ),
-                              icon: const Icon(Icons.people_outline, color: dark, size: 20),
+                              icon: const Icon(
+                                Icons.people_outline,
+                                color: dark,
+                                size: 20,
+                              ),
                               label: const Text(
                                 'Participants',
                                 style: TextStyle(
@@ -585,7 +603,11 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                                   borderRadius: BorderRadius.circular(26),
                                 ),
                               ),
-                              icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 20),
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                color: Colors.white,
+                                size: 20,
+                              ),
                               label: const Text(
                                 'Edit',
                                 style: TextStyle(
@@ -669,11 +691,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
       ),
       child: Text(
         label,
-        style: TextStyle(
-          color: fg,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -699,10 +717,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
           Expanded(
             child: Text(
               rule.description,
-              style: const TextStyle(
-                color: dark,
-                fontSize: 14,
-              ),
+              style: const TextStyle(color: dark, fontSize: 14),
             ),
           ),
           Text(

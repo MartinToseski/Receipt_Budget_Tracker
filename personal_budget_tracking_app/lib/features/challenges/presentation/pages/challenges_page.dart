@@ -118,7 +118,9 @@ class _ChallengesPageState extends State<ChallengesPage> {
                     label: 'Joined',
                     isSelected: selectedFilter == 'Joined',
                     onTap: () => setState(() {
-                      selectedFilter = selectedFilter == 'Joined' ? 'All' : 'Joined';
+                      selectedFilter = selectedFilter == 'Joined'
+                          ? 'All'
+                          : 'Joined';
                     }),
                   ),
                   const SizedBox(width: 8),
@@ -147,7 +149,11 @@ class _ChallengesPageState extends State<ChallengesPage> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: const [
-                          Icon(Icons.emoji_events_outlined, size: 48, color: muted),
+                          Icon(
+                            Icons.emoji_events_outlined,
+                            size: 48,
+                            color: muted,
+                          ),
                           SizedBox(height: 12),
                           Text(
                             'No challenges found',
@@ -236,10 +242,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
       },
       itemBuilder: (context) {
         return options.map((opt) {
-          return PopupMenuItem<String>(
-            value: opt,
-            child: Text(opt),
-          );
+          return PopupMenuItem<String>(value: opt, child: Text(opt));
         }).toList();
       },
       child: Container(
@@ -317,10 +320,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                       const SizedBox(height: 2),
                       Text(
                         '${challenge.type} · ${challenge.dateRange}',
-                        style: const TextStyle(
-                          color: muted,
-                          fontSize: 13,
-                        ),
+                        style: const TextStyle(color: muted, fontSize: 13),
                       ),
                     ],
                   ),
@@ -362,11 +362,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                 const Spacer(),
                 Row(
                   children: [
-                    const Icon(
-                      Icons.people_outline,
-                      size: 16,
-                      color: muted,
-                    ),
+                    const Icon(Icons.people_outline, size: 16, color: muted),
                     const SizedBox(width: 4),
                     Text(
                       '${challenge.participantsCount}',
@@ -398,10 +394,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                 alignment: Alignment.centerRight,
                 child: Text(
                   'Day ${challenge.currentDay} of ${challenge.totalDays}',
-                  style: const TextStyle(
-                    color: muted,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: muted, fontSize: 12),
                 ),
               ),
             ],
@@ -433,11 +426,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
       ),
       child: Text(
         status,
-        style: TextStyle(
-          color: fg,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
       ),
     );
   }
@@ -447,20 +436,16 @@ class _ChallengesPageState extends State<ChallengesPage> {
       height: 76,
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(
-          top: BorderSide(color: Color(0xFFE8EDE9)),
-        ),
+        border: Border(top: BorderSide(color: Color(0xFFE8EDE9))),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
           InkWell(
             onTap: () => Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ExpenseListPage(),
-                          ),
-                        ),
+              context,
+              MaterialPageRoute(builder: (_) => ExpenseListPage()),
+            ),
             child: _navItem(Icons.receipt_long_outlined, 'Expenses'),
           ),
           InkWell(
@@ -489,11 +474,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                   ),
                 ],
               ),
-              child: const Icon(
-                Icons.crop_free,
-                color: Colors.white,
-                size: 27,
-              ),
+              child: const Icon(Icons.crop_free, color: Colors.white, size: 27),
             ),
           ),
           InkWell(

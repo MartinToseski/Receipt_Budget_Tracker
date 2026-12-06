@@ -52,7 +52,8 @@ class Category {
 
   Map<String, dynamic> toJson() => {'name': name, 'icon': iconKey};
 
-  (IconData, Color) get _style => categoryStyles[iconKey] ?? categoryStyles['inbox']!;
+  (IconData, Color) get _style =>
+      categoryStyles[iconKey] ?? categoryStyles['inbox']!;
   IconData get icon => _style.$1;
   Color get color => _style.$2;
   Color get softColor => color.withValues(alpha: 0.12);
@@ -87,7 +88,8 @@ class CategoryStore {
     return null;
   }
 
-  static Category get defaultCategory => categories.firstWhere((c) => c.isDefault);
+  static Category get defaultCategory =>
+      categories.firstWhere((c) => c.isDefault);
 
   static double get totalSpent => categories.fold(0, (sum, c) => sum + c.spent);
 
@@ -95,6 +97,8 @@ class CategoryStore {
   static List<Category> get sorted => [...categories]
     ..sort((a, b) {
       final bySpent = b.spent.compareTo(a.spent);
-      return bySpent != 0 ? bySpent : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return bySpent != 0
+          ? bySpent
+          : a.name.toLowerCase().compareTo(b.name.toLowerCase());
     });
 }

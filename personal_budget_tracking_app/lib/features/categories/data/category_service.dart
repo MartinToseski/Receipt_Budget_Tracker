@@ -29,7 +29,8 @@ class CategoryList {
 
 /// HTTP client for the categorisation API (`/api/categories/`, `/api/expenses/{id}/category/`).
 class CategoryService {
-  CategoryService({this._client, AuthService? authService}) : _authService = authService ?? const AuthService();
+  CategoryService({this._client, AuthService? authService})
+    : _authService = authService ?? const AuthService();
 
   final http.Client? _client;
   final AuthService _authService;
@@ -37,19 +38,33 @@ class CategoryService {
   static const _timeout = Duration(seconds: 10);
 
   Future<CategoryList> list({String? month}) async {
-    final data = await _send('GET', 'categories/', query: {'month': ?month}) as Map;
-    return CategoryList(data['month'] as String, data['uncategorised_count'] as int, [
-      for (final json in data['categories'] as List) Category.fromJson(Map<String, dynamic>.from(json)),
-    ]);
+    final data =
+        await _send('GET', 'categories/', query: {'month': ?month}) as Map;
+    return CategoryList(
+      data['month'] as String,
+      data['uncategorised_count'] as int,
+      [
+        for (final json in data['categories'] as List)
+          Category.fromJson(Map<String, dynamic>.from(json)),
+      ],
+    );
   }
 
   Future<Category> create({required String name, required String icon}) async {
-    final data = await _send('POST', 'categories/', body: {'name': name, 'icon': icon});
+    final data = await _send(
+      'POST',
+      'categories/',
+      body: {'name': name, 'icon': icon},
+    );
     return Category.fromJson(Map<String, dynamic>.from(data));
   }
 
   Future<Category> update(int id, {String? name, String? icon}) async {
-    final data = await _send('PATCH', 'categories/$id/', body: {'name': ?name, 'icon': ?icon});
+    final data = await _send(
+      'PATCH',
+      'categories/$id/',
+      body: {'name': ?name, 'icon': ?icon},
+    );
     return Category.fromJson(Map<String, dynamic>.from(data));
   }
 
@@ -61,19 +76,30 @@ class CategoryService {
 
   /// Returns false when the expense already had this category.
   Future<bool> assignToExpense(int expenseId, int categoryId) async {
-    final data = await _send('PUT', 'expenses/$expenseId/category/', body: {'category_id': categoryId}) as Map;
+    final data = await _send(
+      'PUT',
+      'expenses/$expenseId/category/',
+      body: {'category_id': categoryId},
+    ) as Map;
     return data['changed'] == true;
   }
 
-  Future<void> retryCategorisation(int expenseId) => _send('POST', 'expenses/$expenseId/categorisation/');
+  Future<void> retryCategorisation(int expenseId) =>
+      _send('POST', 'expenses/$expenseId/categorisation/');
 
-  Future<dynamic> _send(String method, String path, {Map<String, dynamic>? body, Map<String, String>? query}) async {
+  Future<dynamic> _send(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? query,
+  }) async {
     final token = await _authService.getToken();
     if (token == null || token.isEmpty) {
       throw CategoryException('Your session has expired. Please log in again.');
     }
-    final uri = Uri.parse('${AuthService.baseUrl}/api/$path')
-        .replace(queryParameters: query == null || query.isEmpty ? null : query);
+    final uri = Uri.parse(
+      '${AuthService.baseUrl}/api/$path',
+    ).replace(queryParameters: query == null || query.isEmpty ? null : query);
     final request = http.Request(method, uri)
       ..headers.addAll({
         'Content-Type': 'application/json',
@@ -86,14 +112,20 @@ class CategoryService {
     try {
       final client = _client ?? http.Client();
       try {
-        response = await http.Response.fromStream(await client.send(request).timeout(_timeout));
+        response = await http.Response.fromStream(
+          await client.send(request).timeout(_timeout),
+        );
       } finally {
         if (_client == null) client.close();
       }
     } on TimeoutException {
-      throw CategoryException('The server did not answer. Check your connection and try again.');
+      throw CategoryException(
+        'The server did not answer. Check your connection and try again.',
+      );
     } on http.ClientException {
-      throw CategoryException('Can’t reach the server. Check your connection and try again.');
+      throw CategoryException(
+        'Can’t reach the server. Check your connection and try again.',
+      );
     }
     return _decode(response);
   }
@@ -109,17 +141,25 @@ class CategoryService {
       }
     }
     if (status >= 200 && status < 300) return data;
-    if (status == 401) throw CategoryException('Your session has expired. Please log in again.');
-    if (status == 404) throw CategoryException('This item no longer exists. Refresh and try again.');
+    if (status == 401)
+      throw CategoryException('Your session has expired. Please log in again.');
+    if (status == 404)
+      throw CategoryException(
+        'This item no longer exists. Refresh and try again.',
+      );
 
     final fieldErrors = <String, String>{};
     if (data is Map) {
       for (final entry in data.entries) {
         final value = entry.value;
-        fieldErrors['${entry.key}'] = value is List ? value.join(' ') : '$value';
+        fieldErrors['${entry.key}'] = value is List
+            ? value.join(' ')
+            : '$value';
       }
     }
-    final message = fieldErrors['detail'] ?? (fieldErrors.isEmpty ? _genericError : fieldErrors.values.join('\n'));
+    final message =
+        fieldErrors['detail'] ??
+        (fieldErrors.isEmpty ? _genericError : fieldErrors.values.join('\n'));
     throw CategoryException(message, fieldErrors);
   }
 }

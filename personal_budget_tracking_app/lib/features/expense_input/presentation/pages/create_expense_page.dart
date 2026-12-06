@@ -6,7 +6,6 @@ import '../../data/expense_service.dart';
 import 'expense_ui.dart';
 import '../../../categories/presentation/categorisation_feedback.dart';
 
-
 class CreateExpensePage extends StatefulWidget {
   const CreateExpensePage({super.key, this.onCategorised});
 
@@ -65,11 +64,8 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not save expense: $e'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not save expense: $e')));
     } finally {
       if (mounted) {
         setState(() {

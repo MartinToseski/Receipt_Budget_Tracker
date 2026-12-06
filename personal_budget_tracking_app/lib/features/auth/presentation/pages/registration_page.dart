@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
@@ -62,9 +61,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Account created!'),
-          content: Text(
-            result['message'] ?? 'Registration successful.',
-          ),
+          content: Text(result['message'] ?? 'Registration successful.'),
           actions: [
             TextButton(
               onPressed: () {
@@ -97,9 +94,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -109,9 +104,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-      ),
+      appBar: AppBar(backgroundColor: Colors.transparent),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
