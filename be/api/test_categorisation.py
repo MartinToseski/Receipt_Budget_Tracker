@@ -11,22 +11,26 @@ from rest_framework.test import APITestCase
 
 from .categorisation import llm_client
 from .categorisation.llm_client import LLMTimeout, LLMUnavailable
-from .categorisation.service import AutoCategorisationController
+from .categorisation.serializers import ICONS
+from .categorisation.service import STARTER_CATEGORIES, AutoCategorisationController
 from .models import Category, Expense, ExpenseItem
 
 
 def make_user(email):
-    return User.objects.create_user(username=email, email=email, password="pw-Secret-123")
+    """A user with only the default category (starter categories removed)."""
+    user = User.objects.create_user(username=email, email=email, password="pw-Secret-123")
+    Category.objects.filter(user=user, is_default=False).delete()
+    return user
 
 
 class DefaultCategoryTests(APITestCase):
-    def test_new_user_gets_exactly_one_default_category(self):
-        user = make_user("a@example.com")
-        cats = Category.objects.filter(user=user)
-        self.assertEqual(cats.count(), 1)
-        self.assertTrue(cats[0].is_default)
-        self.assertEqual(cats[0].name, "Uncategorised")
-        self.assertEqual(cats[0].icon, "inbox")
+    def test_new_user_gets_one_default_and_the_starter_categories(self):
+        user = User.objects.create_user(username="a@example.com", email="a@example.com", password="pw-Secret-123")
+        default = Category.objects.get(user=user, is_default=True)
+        self.assertEqual((default.name, default.icon), ("Uncategorised", "inbox"))
+        starters = Category.objects.filter(user=user, is_default=False)
+        self.assertEqual(sorted(starters.values_list("name", "icon")), sorted(STARTER_CATEGORIES))
+        self.assertTrue({icon for _, icon in STARTER_CATEGORIES} <= set(ICONS))
 
 
 def this_month(day=1):

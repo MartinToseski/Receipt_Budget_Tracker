@@ -19,6 +19,7 @@ class CategorisationFeedback {
 
   /// [chosenCategory] is the category picked in the form; [navigator] is
   /// used to open the picker from the "Change" / "Choose" actions.
+  /// [onChange] runs when the expense gets a category, automatically or by hand.
   static Future<void> watch(
     ScaffoldMessengerState messenger,
     int expenseId, {
@@ -42,6 +43,7 @@ class CategorisationFeedback {
       if (!messenger.mounted) return;
       if (_hasCategory(expense.category)) {
         final found = expense;
+        onChange?.call(); // the server changed the category: let the caller refresh
         showCategorisedToast(
           messenger,
           category: found.category,
@@ -57,6 +59,7 @@ class CategorisationFeedback {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
+          persist: false,
           content: const Text('This expense needs a category.'),
           action: navigator == null || last == null
               ? null

@@ -202,6 +202,10 @@ Future<String?> showCategoryPicker(
 }
 
 IconData expenseCategoryIcon(String category) {
+  // The icon the user chose for the category; the name guess below is only a fallback.
+  final stored = CategoryStore.byName(category);
+  if (stored != null) return stored.icon;
+
   final value = category.trim().toLowerCase();
 
   if (value.isEmpty) {
@@ -487,6 +491,8 @@ void showCategorisedToast(
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
+        // A SnackBar with an action stays until tapped unless persist is false.
+        persist: false,
         behavior: SnackBarBehavior.floating,
         backgroundColor: const Color(0xFF1E2A26),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

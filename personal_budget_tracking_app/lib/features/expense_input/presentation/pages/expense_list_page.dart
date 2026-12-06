@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/widgets/user_profile_avatar.dart';
+import '../../../categories/category_store.dart';
 import '../../../categories/presentation/pages/categories_page.dart';
 import '../../../challenges/presentation/pages/challenges_page.dart';
 import '../../../insights/presentation/pages/insights_page.dart';
@@ -71,6 +72,8 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
     });
 
     try {
+      // Icons come from the user's categories; the list also works without them.
+      await CategoryStore.load().catchError((_) {});
       final result = await _expenseService.getExpenses();
 
       if (!mounted) return;
@@ -203,7 +206,11 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => const CreateExpensePage(),
+        builder: (_) => CreateExpensePage(
+          onCategorised: () {
+            if (mounted) _loadExpenses();
+          },
+        ),
       ),
     );
 

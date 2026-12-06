@@ -88,27 +88,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     }).toList();
   }
 
-  IconData get _categoryIcon {
-    switch (_expense.category.toLowerCase()) {
-      case 'groceries':
-      case 'food':
-        return Icons.shopping_cart_outlined;
-      case 'transport':
-        return Icons.directions_car_outlined;
-      case 'subscriptions':
-        return Icons.music_note_outlined;
-      case 'health':
-        return Icons.medical_services_outlined;
-      case 'shopping':
-        return Icons.shopping_bag_outlined;
-      case 'entertainment':
-        return Icons.movie_outlined;
-      case 'education':
-        return Icons.school_outlined;
-      default:
-        return Icons.receipt_long_outlined;
-    }
-  }
+  IconData get _categoryIcon => expenseCategoryIcon(_expense.category);
 
   Future<void> _refreshExpense() async {
     final id = _expense.id;

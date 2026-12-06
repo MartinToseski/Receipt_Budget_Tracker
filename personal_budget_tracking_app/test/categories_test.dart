@@ -12,6 +12,7 @@ import 'package:personal_budget_tracking_app/features/categories/presentation/pa
 import 'package:personal_budget_tracking_app/features/expense_input/models/expense_model.dart';
 import 'package:personal_budget_tracking_app/features/expense_input/presentation/pages/expense_details_page.dart';
 import 'package:personal_budget_tracking_app/features/expense_input/presentation/pages/expense_list_page.dart';
+import 'package:personal_budget_tracking_app/features/expense_input/presentation/pages/expense_ui.dart';
 
 /// In-memory stand-in for the categorisation API (section 7.2 of the spec).
 class FakeApi {
@@ -252,6 +253,13 @@ void main() {
     expect(api.requests.where((r) => r.method == 'DELETE'), hasLength(1));
   });
 
+  test('expense icon comes from the category, not from its name', () async {
+    await CategoryStore.load();
+    // The old name guess gave a shopping cart for "coffee".
+    expect(expenseCategoryIcon('coffee'), Icons.coffee_outlined);
+    expect(expenseCategoryIcon('Unknown shop'), Icons.receipt_long_outlined);
+  });
+
   group('ExpenseDetailsPage changes the category', () {
     final expense = ExpenseRecord(
       id: 5,
@@ -302,10 +310,13 @@ void main() {
       return tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger));
     }
 
+    var changes = 0;
+
     Future<void> watchFor(WidgetTester tester, Duration time, {String chosen = ''}) async {
+      changes = 0;
       final messenger = await pumpHome(tester);
       await http.runWithClient(() async {
-        CategorisationFeedback.watch(messenger, 5, chosenCategory: chosen);
+        CategorisationFeedback.watch(messenger, 5, chosenCategory: chosen, onChange: () => changes++);
         for (var t = Duration.zero; t <= time; t += const Duration(seconds: 1)) {
           await tester.pump(const Duration(seconds: 1));
         }
@@ -317,12 +328,17 @@ void main() {
       Future<void>.delayed(const Duration(seconds: 3), () => api.expense['category'] = 'Groceries');
       await watchFor(tester, const Duration(seconds: 5));
       expect(find.text('Saved to Groceries'), findsOneWidget);
+      expect(changes, 1); // the caller (expense list) refreshes
+      await tester.pump(const Duration(seconds: 5)); // closes by itself, although it has an action
+      await tester.pumpAndSettle();
+      expect(find.text('Saved to Groceries'), findsNothing);
     });
 
     testWidgets('says the expense needs a category after the time limit', (tester) async {
       api.expense['category'] = '';
       await watchFor(tester, const Duration(seconds: 16));
       expect(find.text('This expense needs a category.'), findsOneWidget);
+      expect(changes, 0);
       expect(api.requests.where((r) => r.url.path == '/api/expenses/5/'), hasLength(7));
     });
 

@@ -8,7 +8,10 @@ import '../../../categories/presentation/categorisation_feedback.dart';
 
 
 class CreateExpensePage extends StatefulWidget {
-  const CreateExpensePage({super.key});
+  const CreateExpensePage({super.key, this.onCategorised});
+
+  /// Runs when the new expense gets its category after the save (UC2).
+  final VoidCallback? onCategorised;
 
   @override
   State<CreateExpensePage> createState() => _CreateExpensePageState();
@@ -52,7 +55,13 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
       final messenger = ScaffoldMessenger.of(context);
       final navigator = Navigator.of(context);
       Navigator.pop(context, true);
-      CategorisationFeedback.watch(messenger, saved.id!, chosenCategory: data.category, navigator: navigator);
+      CategorisationFeedback.watch(
+        messenger,
+        saved.id!,
+        chosenCategory: data.category,
+        navigator: navigator,
+        onChange: widget.onCategorised,
+      );
     } catch (e) {
       if (!mounted) return;
 
