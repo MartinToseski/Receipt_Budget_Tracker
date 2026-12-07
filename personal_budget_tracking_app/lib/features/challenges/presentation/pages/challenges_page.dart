@@ -1,13 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/user_profile_avatar.dart';
+import '../../../categories/presentation/pages/categories_page.dart';
+import '../../../expense_input/presentation/pages/expense_list_page.dart';
+import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
+import '../../../insights/presentation/pages/insights_page.dart';
 import '../../challenge_store.dart';
+import '../services/challenge_service.dart';
 import 'challenge_details_page.dart';
 import 'create_challenge_page.dart';
 import '../../../../core/widgets/app_bottom_nav.dart';
 
 class ChallengesPage extends StatefulWidget {
-  const ChallengesPage({super.key});
+  const ChallengesPage({
+    super.key,
+    this.currentUsername,
+  });
+
+  final String? currentUsername;
 
   @override
   State<ChallengesPage> createState() => _ChallengesPageState();
@@ -21,9 +31,75 @@ class _ChallengesPageState extends State<ChallengesPage> {
   static const muted = Color(0xFF718078);
   static const border = Color(0xFFE2E9E5);
 
+  final ChallengeService _challengeService = ChallengeService();
+
   String selectedFilter = 'All';
   String? selectedStatus;
   String? selectedType;
+  String? _searchQuery;
+  bool _isSearching = false;
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChallenges();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  String? _apiStatusFilter() {
+    switch (selectedStatus) {
+      case 'Upcoming':
+        return 'upcoming';
+      case 'Active':
+        return 'active';
+      case 'Finished':
+        return 'past';
+      default:
+        return null;
+    }
+  }
+
+  Future<void> _loadChallenges({bool showSpinnerIfEmpty = true}) async {
+    if (showSpinnerIfEmpty && ChallengeStore.challenges.isEmpty) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    } else {
+      setState(() => _errorMessage = null);
+    }
+
+    try {
+      await _challengeService.listChallenges(
+        status: _apiStatusFilter(),
+        currentUsername: widget.currentUsername,
+      );
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          if (ChallengeStore.challenges.isEmpty) {
+            _errorMessage = e.toString();
+          }
+        });
+      }
+    }
+  }
 
   List<Challenge> get filteredChallenges {
     return ChallengeStore.challenges.where((c) {
@@ -36,6 +112,15 @@ class _ChallengesPageState extends State<ChallengesPage> {
       if (selectedType != null && c.type != selectedType) {
         return false;
       }
+      if (_searchQuery != null && _searchQuery!.trim().isNotEmpty) {
+        final q = _searchQuery!.trim().toLowerCase();
+        final matchesTitle = c.title.toLowerCase().contains(q);
+        final matchesDesc = c.description.toLowerCase().contains(q);
+        final matchesOrganiser = c.organiserName.toLowerCase().contains(q);
+        if (!matchesTitle && !matchesDesc && !matchesOrganiser) {
+          return false;
+        }
+      }
       return true;
     }).toList();
   }
@@ -43,19 +128,24 @@ class _ChallengesPageState extends State<ChallengesPage> {
   void _openCreateChallenge() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const CreateChallengePage()),
+      MaterialPageRoute(
+        builder: (_) => CreateChallengePage(currentUsername: widget.currentUsername),
+      ),
     );
-    setState(() {});
+    await _loadChallenges(showSpinnerIfEmpty: false);
   }
 
   void _openDetails(Challenge challenge) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ChallengeDetailsPage(challengeId: challenge.id),
+        builder: (_) => ChallengeDetailsPage(
+          challengeId: challenge.id,
+          currentUsername: widget.currentUsername,
+        ),
       ),
     );
-    setState(() {});
+    await _loadChallenges(showSpinnerIfEmpty: false);
   }
 
   @override
@@ -73,19 +163,58 @@ class _ChallengesPageState extends State<ChallengesPage> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Challenges',
-                    style: TextStyle(
-                      color: dark,
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
+                  if (_isSearching)
+                    Expanded(
+                      child: TextField(
+                        controller: _searchController,
+                        autofocus: true,
+                        onChanged: (val) => setState(() => _searchQuery = val),
+                        decoration: InputDecoration(
+                          hintText: 'Search challenges...',
+                          filled: true,
+                          fillColor: Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            borderSide: const BorderSide(color: border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            borderSide: const BorderSide(color: border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            borderSide: const BorderSide(color: green),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const Text(
+                      'Challenges',
+                      style: TextStyle(
+                        color: dark,
+                        fontSize: 26,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
                   Row(
                     children: [
                       IconButton(
-                        onPressed: () {},
-                        icon: const Icon(Icons.search, color: dark, size: 26),
+                        onPressed: () {
+                          setState(() {
+                            _isSearching = !_isSearching;
+                            if (!_isSearching) {
+                              _searchQuery = null;
+                              _searchController.clear();
+                            }
+                          });
+                        },
+                        icon: Icon(
+                          _isSearching ? Icons.close : Icons.search,
+                          color: dark,
+                          size: 26,
+                        ),
                       ),
                       const SizedBox(width: 4),
                       const UserProfileAvatar(),
@@ -103,12 +232,15 @@ class _ChallengesPageState extends State<ChallengesPage> {
                 children: [
                   _filterChip(
                     label: 'All',
-                    isSelected: selectedFilter == 'All',
-                    onTap: () => setState(() {
-                      selectedFilter = 'All';
-                      selectedStatus = null;
-                      selectedType = null;
-                    }),
+                    isSelected: selectedFilter == 'All' && selectedStatus == null && selectedType == null,
+                    onTap: () {
+                      setState(() {
+                        selectedFilter = 'All';
+                        selectedStatus = null;
+                        selectedType = null;
+                      });
+                      _loadChallenges(showSpinnerIfEmpty: false);
+                    },
                   ),
                   const SizedBox(width: 8),
                   _filterChip(
@@ -125,7 +257,10 @@ class _ChallengesPageState extends State<ChallengesPage> {
                     label: selectedStatus ?? 'Status',
                     isSelected: selectedStatus != null,
                     options: const ['Active', 'Upcoming', 'Finished'],
-                    onSelected: (val) => setState(() => selectedStatus = val),
+                    onSelected: (val) {
+                      setState(() => selectedStatus = val);
+                      _loadChallenges(showSpinnerIfEmpty: false);
+                    },
                   ),
                   const SizedBox(width: 8),
                   _dropdownFilterChip(
@@ -139,33 +274,71 @@ class _ChallengesPageState extends State<ChallengesPage> {
             ),
             const SizedBox(height: 16),
 
-            // List of Challenges
+// List of Challenges
             Expanded(
-              child: challenges.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Icon(
-                            Icons.emoji_events_outlined,
-                            size: 48,
-                            color: muted,
-                          ),
-                          SizedBox(height: 12),
-                          Text(
-                            'No challenges found',
-                            style: TextStyle(color: muted, fontSize: 16),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      itemCount: challenges.length,
-                      itemBuilder: (context, index) {
-                        return _buildChallengeCard(challenges[index]);
-                      },
-                    ),
+              child: RefreshIndicator(
+                color: green,
+                onRefresh: () => _loadChallenges(showSpinnerIfEmpty: false),
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator(color: green))
+                    : _errorMessage != null && challenges.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              const SizedBox(height: 120),
+                              Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                                  child: Column(
+                                    children: [
+                                      const Icon(Icons.wifi_off_outlined, size: 44, color: muted),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        _errorMessage!,
+                                        style: const TextStyle(color: muted, fontSize: 14),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 16),
+                                      FilledButton(
+                                        onPressed: () => _loadChallenges(),
+                                        style: FilledButton.styleFrom(backgroundColor: green),
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : challenges.isEmpty
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: const [
+                                  SizedBox(height: 140),
+                                  Center(
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.emoji_events_outlined, size: 48, color: muted),
+                                        SizedBox(height: 12),
+                                        Text(
+                                          'No challenges found',
+                                          style: TextStyle(color: muted, fontSize: 16),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : ListView.builder(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                                itemCount: challenges.length,
+                                itemBuilder: (context, index) {
+                                  return _buildChallengeCard(challenges[index]);
+                                },
+                              ),
+              ),
             ),
           ],
         ),
@@ -425,6 +598,99 @@ class _ChallengesPageState extends State<ChallengesPage> {
         status,
         style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
       ),
+    );
+  }
+Widget _buildBottomNavigation() {
+    return Container(
+      height: 76,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          top: BorderSide(color: Color(0xFFE8EDE9)),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          InkWell(
+            onTap: () => Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ExpenseListPage(),
+              ),
+            ),
+            child: _navItem(Icons.receipt_long_outlined, 'Expenses'),
+          ),
+          InkWell(
+            onTap: () => Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const CategoriesPage()),
+            ),
+            child: _navItem(Icons.sell_outlined, 'Categories'),
+          ),
+          GestureDetector(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ScanReceiptPage()),
+            ),
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: green,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: green.withValues(alpha: 0.2),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.crop_free,
+                color: Colors.white,
+                size: 27,
+              ),
+            ),
+          ),
+          InkWell(
+            onTap: () => Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const InsightsPage()),
+            ),
+            child: _navItem(Icons.bar_chart_outlined, 'Insights'),
+          ),
+          _navItem(Icons.emoji_events_outlined, 'Challenges', active: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _navItem(IconData icon, String label, {bool active = false}) {
+    final color = active ? green : muted;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 56,
+          height: 30,
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFFDDF2EA) : Colors.transparent,
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: Icon(icon, color: color, size: 22),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: 11,
+            fontWeight: active ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ],
     );
   }
 }

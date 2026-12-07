@@ -2,7 +2,8 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 
-from ..models import Category, Expense, ExpenseItem, RecurringExpense
+from ..models import Category, Expense, ExpenseItem
+from .challenge_service import evaluate_expense_for_challenges
 
 
 def _default_text_q():
@@ -21,6 +22,7 @@ def expenses_in(category):
 def assign(expense, category):
     expense.category = category.name
     expense.save(update_fields=["category", "updated_at"])
+    evaluate_expense_for_challenges(expense.pk)
 
 
 def assign_if_uncategorised(expense_id, category):
@@ -33,6 +35,7 @@ def assign_if_uncategorised(expense_id, category):
         RecurringExpense.objects.filter(
             user=category.user, occurrences__expense_id=expense_id
         ).filter(_default_text_q()).update(category=category.name, updated_at=timezone.now())
+        evaluate_expense_for_challenges(expense_id)
     return changed > 0
 
 

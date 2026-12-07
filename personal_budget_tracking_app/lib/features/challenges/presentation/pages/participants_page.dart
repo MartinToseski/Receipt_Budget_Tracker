@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../challenge_store.dart';
+import '../services/challenge_service.dart';
 
 class ParticipantsPage extends StatefulWidget {
-  const ParticipantsPage({super.key, required this.challengeId});
+  const ParticipantsPage({
+    super.key,
+    required this.challengeId,
+    this.currentUsername,
+  });
 
   final String challengeId;
+  final String? currentUsername;
 
   @override
   State<ParticipantsPage> createState() => _ParticipantsPageState();
@@ -20,24 +26,68 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
   static const danger = Color(0xFFD14343);
   static const dangerSoft = Color(0xFFFDECEC);
 
-  late Challenge? challenge;
+  final ChallengeService _challengeService = ChallengeService();
   final TextEditingController _searchController = TextEditingController();
+
+  Challenge? challenge;
+  List<Participant> _participants = [];
   bool filterFlaggedOnly = false;
+  bool _isLoading = true;
+  String? _errorMessage;
   final Set<String> selectedParticipantIds = {};
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    _loadData(showSpinner: true);
   }
 
-  void _loadData() {
-    challenge = ChallengeStore.getById(widget.challengeId);
-    if (challenge != null) {
-      for (final p in challenge!.participants) {
-        if (p.isSelected) {
-          selectedParticipantIds.add(p.id);
+  Future<void> _loadData({bool showSpinner = false}) async {
+    final cached = ChallengeStore.getById(widget.challengeId);
+    setState(() {
+      challenge = cached;
+      if (cached != null) {
+        _participants = List<Participant>.from(cached.participants);
+        for (final p in cached.participants) {
+          if (p.isSelected) {
+            selectedParticipantIds.add(p.id);
+          }
         }
+      }
+      if (showSpinner && _participants.isEmpty) {
+        _isLoading = true;
+      }
+      _errorMessage = null;
+    });
+
+    try {
+      final refreshedChallenge = await _challengeService.getChallenge(
+        widget.challengeId,
+        currentUsername: widget.currentUsername,
+      );
+      final entries = await _challengeService.getLeaderboard(
+        widget.challengeId,
+        currentUsername: widget.currentUsername,
+      );
+      if (mounted) {
+        setState(() {
+          challenge = refreshedChallenge ?? challenge;
+          _participants = entries;
+          selectedParticipantIds.removeWhere(
+            (id) => !entries.any((p) => p.id == id),
+          );
+          _isLoading = false;
+          _errorMessage = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          if (_participants.isEmpty) {
+            _errorMessage = e.toString();
+          }
+        });
       }
     }
   }
@@ -49,9 +99,8 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
   }
 
   List<Participant> get filteredParticipants {
-    if (challenge == null) return [];
     final query = _searchController.text.trim().toLowerCase();
-    return challenge!.participants.where((p) {
+    return _participants.where((p) {
       if (filterFlaggedOnly && p.breaksCount == 0 && !p.isBrokeRule) {
         return false;
       }
@@ -63,6 +112,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
   }
 
   void _toggleSelection(String id) {
+    if (challenge?.isOrganiser != true) return;
     setState(() {
       if (selectedParticipantIds.contains(id)) {
         selectedParticipantIds.remove(id);
@@ -73,32 +123,34 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
   }
 
   void _removeSelected() {
-    if (selectedParticipantIds.isEmpty) return;
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(
-            'Remove ${selectedParticipantIds.length} participant(s)?',
-          ),
+      if (challenge?.isOrganiser != true || selectedParticipantIds.isEmpty) return;
+      final idsToRemove = selectedParticipantIds.toList();
+      showDialog(
+        context: context,
+        builder: (dialogContext) {
+          return AlertDialog(
+            title: Text('Remove ${idsToRemove.length} participant(s)?'),
           content: const Text(
             'Selected participants will be removed from this challenge.',
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Cancel'),
             ),
             TextButton(
               onPressed: () {
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
                 ChallengeStore.removeParticipants(
                   widget.challengeId,
-                  selectedParticipantIds.toList(),
+                  idsToRemove,
                 );
                 setState(() {
                   selectedParticipantIds.clear();
-                  _loadData();
+                  _participants.removeWhere((p) => idsToRemove.contains(p.id));
+                  if (challenge != null) {
+                    challenge!.participantsCount = _participants.length;
+                  }
                 });
               },
               child: const Text('Remove', style: TextStyle(color: danger)),
@@ -110,6 +162,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
   }
 
   void _sendWarning() {
+    if (challenge?.isOrganiser != true) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -121,6 +174,14 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading && challenge == null) {
+      return Scaffold(
+        backgroundColor: background,
+        appBar: AppBar(backgroundColor: background, elevation: 0),
+        body: const Center(child: CircularProgressIndicator(color: green)),
+      );
+    }
+
     if (challenge == null) {
       return Scaffold(
         backgroundColor: background,
@@ -130,8 +191,9 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
     }
 
     final c = challenge!;
+    final isOrganiser = c.isOrganiser;
     final participants = filteredParticipants;
-    final flaggedCount = c.participants
+    final flaggedCount = _participants
         .where((p) => p.breaksCount > 0 || p.isBrokeRule)
         .length;
 
@@ -150,22 +212,28 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                     icon: const Icon(Icons.chevron_left, color: dark, size: 30),
                   ),
                   const SizedBox(width: 4),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Participants',
-                        style: TextStyle(
-                          color: dark,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+const Text(
+                          'Participants',
+                          style: TextStyle(
+                            color: dark,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                      Text(
-                        '${c.title} · ${c.participantsCount} people',
-                        style: const TextStyle(color: muted, fontSize: 13),
-                      ),
-                    ],
+                        Text(
+                          '${c.title} · ${_participants.length} people',
+                          style: const TextStyle(
+                            color: muted,
+                            fontSize: 13,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -212,7 +280,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                                 : Border.all(color: border),
                           ),
                           child: Text(
-                            'All ${c.participants.length}',
+                            'All ${_participants.length}',
                             style: TextStyle(
                               color: !filterFlaggedOnly ? Colors.white : dark,
                               fontWeight: !filterFlaggedOnly
@@ -268,147 +336,185 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
               ),
             ),
 
-            // Participant List
+// Participant List
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 8,
-                ),
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: border.withValues(alpha: 0.6)),
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: participants.length,
-                    separatorBuilder: (context, index) => const Divider(
-                      color: Color(0xFFF0F4F2),
-                      height: 1,
-                      indent: 52,
-                      endIndent: 16,
-                    ),
-                    itemBuilder: (context, index) {
-                      final p = participants[index];
-                      final isSelected = selectedParticipantIds.contains(p.id);
-                      return _buildParticipantRow(p, isSelected);
-                    },
-                  ),
-                ),
+              child: RefreshIndicator(
+                color: green,
+                onRefresh: () => _loadData(showSpinner: false),
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator(color: green))
+                    : _errorMessage != null && participants.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              const SizedBox(height: 100),
+                              Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        _errorMessage!,
+                                        style: const TextStyle(color: muted, fontSize: 14),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      FilledButton(
+                                        onPressed: () => _loadData(showSpinner: true),
+                                        style: FilledButton.styleFrom(backgroundColor: green),
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : participants.isEmpty
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: const [
+                                  SizedBox(height: 120),
+                                  Center(
+                                    child: Text(
+                                      'No participants found.',
+                                      style: TextStyle(color: muted, fontSize: 15),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                                child: Container(
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: border.withValues(alpha: 0.6)),
+                                  ),
+                                  child: ListView.separated(
+                                    shrinkWrap: true,
+                                    physics: const NeverScrollableScrollPhysics(),
+                                    itemCount: participants.length,
+                                    separatorBuilder: (context, index) => const Divider(
+                                      color: Color(0xFFF0F4F2),
+                                      height: 1,
+                                      indent: 52,
+                                      endIndent: 16,
+                                    ),
+                                    itemBuilder: (context, index) {
+                                      final p = participants[index];
+                                      final isSelected = selectedParticipantIds.contains(p.id);
+                                      return _buildParticipantRow(p, isSelected, isOrganiser);
+                                    },
+                                  ),
+                                ),
+                              ),
               ),
             ),
 
-            // Sticky Bottom Action Bar
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: border)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        onPressed: _sendWarning,
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: border),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
+// Sticky Bottom Action Bar (Organiser only)
+            if (isOrganiser)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: border)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: _sendWarning,
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
                           ),
-                        ),
-                        icon: const Icon(
-                          Icons.warning_amber_rounded,
-                          color: dark,
-                          size: 20,
-                        ),
-                        label: const Text(
-                          'Send warning',
-                          style: TextStyle(
-                            color: dark,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: FilledButton.icon(
-                        onPressed: selectedParticipantIds.isEmpty
-                            ? null
-                            : _removeSelected,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: danger,
-                          disabledBackgroundColor: danger.withValues(
-                            alpha: 0.4,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24),
-                          ),
-                        ),
-                        icon: const Icon(
-                          Icons.delete_outline,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                        label: Text(
-                          selectedParticipantIds.isEmpty
-                              ? 'Remove'
-                              : 'Remove ${selectedParticipantIds.length}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                          icon: const Icon(Icons.warning_amber_rounded, color: dark, size: 20),
+                          label: const Text(
+                            'Send warning',
+                            style: TextStyle(
+                              color: dark,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+                  ),
+const SizedBox(width: 12),
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: FilledButton.icon(
+                          onPressed: selectedParticipantIds.isEmpty ? null : _removeSelected,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: danger,
+                            disabledBackgroundColor: danger.withValues(alpha: 0.4),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                          ),
+                          icon: const Icon(Icons.delete_outline, color: Colors.white, size: 20),
+                          label: Text(
+                            selectedParticipantIds.isEmpty
+                                ? 'Remove'
+                                : 'Remove ${selectedParticipantIds.length}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildParticipantRow(Participant p, bool isSelected) {
+  Widget _buildParticipantRow(Participant p, bool isSelected, bool isOrganiser) {
     return InkWell(
-      onTap: () => _toggleSelection(p.id),
+      onTap: isOrganiser ? () => _toggleSelection(p.id) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            // Checkbox
-            GestureDetector(
-              onTap: () => _toggleSelection(p.id),
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: isSelected ? danger : Colors.white,
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: isSelected ? danger : const Color(0xFFC8D3CE),
-                    width: 1.5,
+            if (isOrganiser) ...[
+              GestureDetector(
+                onTap: () => _toggleSelection(p.id),
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: isSelected ? danger : Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: isSelected ? danger : const Color(0xFFC8D3CE),
+                      width: 1.5,
+                    ),
                   ),
+                  child: isSelected
+                      ? const Icon(Icons.check, color: Colors.white, size: 16)
+                      : null,
                 ),
-                child: isSelected
-                    ? const Icon(Icons.check, color: Colors.white, size: 16)
-                    : null,
               ),
-            ),
-            const SizedBox(width: 14),
+              const SizedBox(width: 14),
+            ],
 
             // Avatar
             CircleAvatar(
@@ -438,10 +544,15 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                       fontSize: 15,
                     ),
                   ),
-                  const SizedBox(height: 2),
+const SizedBox(height: 2),
                   Text(
-                    '${p.points} pts · joined ${p.joinedDate}',
-                    style: const TextStyle(color: muted, fontSize: 13),
+                    p.joinedDate.isNotEmpty
+                        ? '${p.points} pts · joined ${p.joinedDate}'
+                        : '${p.points} pts',
+                    style: const TextStyle(
+                      color: muted,
+                      fontSize: 13,
+                    ),
                   ),
                 ],
               ),

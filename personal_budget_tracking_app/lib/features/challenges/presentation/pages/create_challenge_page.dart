@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
+import '../../../categories/presentation/services/category_service.dart';
 import '../../challenge_store.dart';
+import '../services/challenge_service.dart';
 
 class CreateChallengePage extends StatefulWidget {
-  const CreateChallengePage({super.key});
+  const CreateChallengePage({
+    super.key,
+    this.currentUsername,
+  });
+
+  final String? currentUsername;
 
   @override
   State<CreateChallengePage> createState() => _CreateChallengePageState();
@@ -17,103 +24,186 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
   static const dark = Color(0xFF17231F);
   static const muted = Color(0xFF718078);
   static const border = Color(0xFFE2E9E5);
+  static const danger = Color(0xFFD14343);
 
-  final _titleController = TextEditingController(text: '€50 grocery week');
-  final _descriptionController = TextEditingController(
-    text: 'Spend no more than €50 on groceries over 7 days.',
-  );
-  final _startDateController = TextEditingController(text: '16 Nov 2026');
-  final _endDateController = TextEditingController(text: '22 Nov 2026');
-  final _limitController = TextEditingController(text: '€50.00');
-  final _pointsController = TextEditingController(text: '+10');
+  final ChallengeService _challengeService = ChallengeService();
+  final CategoryService _categoryService = CategoryService();
+
+  final _titleController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _limitController = TextEditingController(text: '50');
+  final _maxStrikesController = TextEditingController(text: '2');
+
+  DateTime _startDate = DateTime.now().add(const Duration(days: 1));
+  DateTime _endDate = DateTime.now().add(const Duration(days: 8));
 
   String selectedType = 'Budget limit';
-  String selectedCategory = 'Groceries';
+  int? selectedCategoryId;
+  String selectedCategoryName = 'Groceries';
+  List> _categories = const [];
+  bool _loadingCategories = true;
+  bool _isSubmitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
 
   @override
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
-    _startDateController.dispose();
-    _endDateController.dispose();
     _limitController.dispose();
-    _pointsController.dispose();
+    _maxStrikesController.dispose();
     super.dispose();
   }
 
-  void _publishChallenge() {
-    final newChallenge = Challenge(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      title: _titleController.text.trim().isEmpty
-          ? 'New Challenge'
-          : _titleController.text.trim(),
-      type: selectedType,
-      dateRange: '16–22 Nov',
-      startDate: _startDateController.text,
-      endDate: _endDateController.text,
-      status: 'Upcoming',
-      startsInDays: 8,
-      isJoined: true,
-      isOrganiser: true,
-      organiserName: 'Milda K.',
-      organiserAvatar: 'M',
-      participantsCount: 1,
-      icon: _getCategoryIcon(selectedCategory),
-      iconBgColor: greenSoft,
-      iconColor: green,
-      description: _descriptionController.text,
-      trackedCategory: selectedCategory,
-      limitAmount: _limitController.text,
-      pointsPerDay: 10,
-      rules: [
-        ChallengeRule(
-          description: 'Each day under €8 in groceries',
-          points: 10,
-          type: RuleType.success,
-        ),
-        ChallengeRule(
-          description: 'Grocery expense over daily limit',
-          points: -5,
-          type: RuleType.penalty,
-        ),
-        ChallengeRule(
-          description: 'Finish under €50 total',
-          points: 30,
-          type: RuleType.bonus,
-        ),
-      ],
-      participants: [
-        Participant(
-          id: 'milda',
-          name: 'Milda K.',
-          avatarLetter: 'M',
-          avatarColor: const Color(0xFFD6577F),
-          points: 0,
-          joinedDate: 'Today',
-          isCurrentUser: true,
-        ),
-      ],
-    );
-
-    ChallengeStore.addChallenge(newChallenge);
-    Navigator.pop(context);
+  Future<void> _loadCategories() async {
+    try {
+      final result = await _categoryService.list();
+      if (!mounted) return;
+      final items = result.categories
+          .map((c) => {'id': c.id, 'name': c.name})
+          .toList();
+      setState(() {
+        _categories = items;
+        if (items.isNotEmpty) {
+          selectedCategoryId = items.first['id'] as int;
+          selectedCategoryName = items.first['name'] as String;
+        }
+        _loadingCategories = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loadingCategories = false);
+      }
+    }
   }
 
-  IconData _getCategoryIcon(String category) {
-    switch (category) {
-      case 'Groceries':
-        return Icons.shopping_cart_outlined;
-      case 'Transport':
-        return Icons.directions_bus_outlined;
-      case 'Coffee':
-        return Icons.coffee_outlined;
+  String _formatApiDate(DateTime d) {
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$y-$m-$day';
+  }
+
+  String _formatDisplayDate(DateTime d) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
+  }
+
+  Future<void> _pickDate({required bool isStart}) async {
+    final initial = isStart ? _startDate : _endDate;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(primary: green),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isStart) {
+        _startDate = picked;
+        if (_endDate.isBefore(_startDate)) {
+          _endDate = _startDate.add(const Duration(days: 7));
+        }
+      } else {
+        _endDate = picked;
+      }
+    });
+  }
+
+  String _backendChallengeType() {
+    switch (selectedType) {
+      case 'Budget limit':
+      case 'Category cut':
+        return 'Budget_Cap';
+      case 'No-spend':
       default:
-        return Icons.emoji_events_outlined;
+        return 'Zero_Spend';
+    }
+  }
+
+  Future<void> _publishChallenge() async {
+    if (_isSubmitting) return;
+
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a challenge title.')),
+      );
+      return;
+    }
+
+    if (_endDate.isBefore(_startDate)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('End date must be on or after start date.')),
+      );
+      return;
+    }
+
+    final backendType = _backendChallengeType();
+    final parsedBudget = int.tryParse(_limitController.text.replaceAll(RegExp(r'[^0-9]'), ''));
+    final parsedStrikes = int.tryParse(_maxStrikesController.text.trim()) ?? 2;
+
+    if (backendType == 'Budget_Cap' && (parsedBudget == null || parsedBudget <= 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid positive budget limit.')),
+      );
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
+
+    final payload = <String, dynamic>{
+      'title': title,
+      'description': _descriptionController.text.trim(),
+      'challenge_type': backendType,
+      'start_date': _formatApiDate(_startDate),
+      'end_date': _formatApiDate(_endDate),
+      'max_budget': backendType == 'Budget_Cap' ? parsedBudget : null,
+      'max_strikes': parsedStrikes < 0 ? 0 : parsedStrikes,
+      'is_active': true,
+      if (selectedCategoryId != null) 'category_ids': [selectedCategoryId],
+    };
+
+    try {
+      final created = await _challengeService.createChallenge(
+        payload,
+        currentUsername: widget.currentUsername,
+      );
+      created.trackedCategory = selectedCategoryName;
+      created.trackedCategoryNames = [selectedCategoryName];
+      ChallengeStore.updateChallenge(created);
+      if (mounted) {
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isBudgetCap = _backendChallengeType() == 'Budget_Cap';
+
     return Scaffold(
       backgroundColor: background,
       body: SafeArea(
@@ -125,7 +215,7 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: _isSubmitting ? null : () => Navigator.pop(context),
                     icon: const Icon(Icons.chevron_left, color: dark, size: 30),
                   ),
                   const SizedBox(width: 4),
@@ -152,27 +242,30 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                     _buildFieldLabel('Title'),
                     _buildTextField(
                       controller: _titleController,
-                      hint: 'Challenge title',
+                      hint: 'e.g., €50 grocery week',
                     ),
                     const SizedBox(height: 20),
 
                     _buildFieldLabel('Description'),
                     _buildTextField(
                       controller: _descriptionController,
-                      hint: 'Challenge description',
+                      hint: 'Describe the challenge goal and rules',
                       maxLines: 3,
                     ),
                     const SizedBox(height: 20),
 
                     _buildFieldLabel('Challenge type'),
-                    Row(
-                      children: [
-                        _buildTypeChip('No-spend'),
-                        const SizedBox(width: 8),
-                        _buildTypeChip('Budget limit'),
-                        const SizedBox(width: 8),
-                        _buildTypeChip('Category cut'),
-                      ],
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildTypeChip('No-spend'),
+                          const SizedBox(width: 8),
+                          _buildTypeChip('Budget limit'),
+                          const SizedBox(width: 8),
+                          _buildTypeChip('Category cut'),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 20),
 
@@ -183,7 +276,10 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _buildFieldLabel('Starts'),
-                              _buildDateField(_startDateController),
+                              _buildDatePickerField(
+                                displayText: _formatDisplayDate(_startDate),
+                                onTap: () => _pickDate(isStart: true),
+                              ),
                             ],
                           ),
                         ),
@@ -193,7 +289,10 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _buildFieldLabel('Ends'),
-                              _buildDateField(_endDateController),
+                              _buildDatePickerField(
+                                displayText: _formatDisplayDate(_endDate),
+                                onTap: () => _pickDate(isStart: false),
+                              ),
                             ],
                           ),
                         ),
@@ -202,7 +301,7 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                     const SizedBox(height: 20),
 
                     _buildFieldLabel('Tracked category'),
-                    _buildCategoryDropdown(),
+                    _buildCategorySelector(),
                     const SizedBox(height: 20),
 
                     Row(
@@ -211,8 +310,13 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _buildFieldLabel('Limit'),
-                              _buildTextField(controller: _limitController),
+                              _buildFieldLabel(isBudgetCap ? 'Max budget (€)' : 'Budget cap (N/A)'),
+                              _buildTextField(
+                                controller: _limitController,
+                                hint: '50',
+                                enabled: isBudgetCap && !_isSubmitting,
+                                keyboardType: TextInputType.number,
+                              ),
                             ],
                           ),
                         ),
@@ -221,8 +325,13 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _buildFieldLabel('Points per day'),
-                              _buildTextField(controller: _pointsController),
+                              _buildFieldLabel('Max strikes'),
+                              _buildTextField(
+                                controller: _maxStrikesController,
+                                hint: '2',
+                                enabled: !_isSubmitting,
+                                keyboardType: TextInputType.number,
+                              ),
                             ],
                           ),
                         ),
@@ -237,10 +346,15 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
             // Publish Button
             Padding(
               padding: const EdgeInsets.all(20),
-              child: AppButton(
-                label: 'Publish challenge',
-                onPressed: _publishChallenge,
-              ),
+              child: _isSubmitting
+                  ? const SizedBox(
+                      height: 52,
+                      child: Center(child: CircularProgressIndicator(color: green)),
+                    )
+                  : AppButton(
+                      label: 'Publish challenge',
+                      onPressed: _publishChallenge,
+                    ),
             ),
           ],
         ),
@@ -266,18 +380,22 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
     required TextEditingController controller,
     String? hint,
     int maxLines = 1,
+    bool enabled = true,
+    TextInputType? keyboardType,
   }) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: enabled ? Colors.white : const Color(0xFFEBF0ED),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: border),
       ),
       child: TextField(
         controller: controller,
         maxLines: maxLines,
-        style: const TextStyle(
-          color: dark,
+        enabled: enabled,
+        keyboardType: keyboardType,
+        style: TextStyle(
+          color: enabled ? dark : muted,
           fontSize: 15,
           fontWeight: FontWeight.w500,
         ),
@@ -297,7 +415,7 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
   Widget _buildTypeChip(String type) {
     final isSelected = selectedType == type;
     return GestureDetector(
-      onTap: () => setState(() => selectedType = type),
+      onTap: _isSubmitting ? null : () => setState(() => selectedType = type),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
@@ -317,77 +435,143 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
     );
   }
 
-  Widget _buildDateField(TextEditingController controller) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.calendar_today_outlined, size: 18, color: muted),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              controller.text,
-              style: const TextStyle(
-                color: dark,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
+  Widget _buildDatePickerField({
+    required String displayText,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: _isSubmitting ? null : onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.calendar_today_outlined, size: 18, color: muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                displayText,
+                style: const TextStyle(
+                  color: dark,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildCategoryDropdown() {
+  Widget _buildCategorySelector() {
+    if (_loadingCategories) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: border),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: green),
+            ),
+            SizedBox(width: 10),
+            Text('Loading categories...', style: TextStyle(color: muted, fontSize: 14)),
+          ],
+        ),
+      );
+    }
+
+    if (_categories.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: border),
+        ),
+        child: const Text(
+          'No categories available',
+          style: TextStyle(color: danger, fontSize: 14),
+        ),
+      );
+    }
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: border),
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.label_outlined, size: 20, color: muted),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: greenSoft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: const BoxDecoration(
-                    color: green,
-                    shape: BoxShape.circle,
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: selectedCategoryId,
+          isExpanded: true,
+          icon: const Icon(Icons.keyboard_arrow_down, color: muted, size: 22),
+          items: _categories.map((cat) {
+            final id = cat['id'] as int;
+            final name = cat['name'] as String;
+            return DropdownMenuItem<int>(
+              value: id,
+              child: Row(
+                children: [
+                  const Icon(Icons.label_outlined, size: 18, color: muted),
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: greenSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: green,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          name,
+                          style: const TextStyle(
+                            color: green,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  selectedCategory,
-                  style: const TextStyle(
-                    color: green,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Spacer(),
-          const Icon(Icons.keyboard_arrow_down, color: muted, size: 22),
-        ],
+                ],
+              ),
+            );
+          }).toList(),
+          onChanged: _isSubmitting
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  final match = _categories.firstWhere((c) => c['id'] == value);
+                  setState(() {
+                    selectedCategoryId = value;
+                    selectedCategoryName = match['name'] as String;
+                  });
+                },
+        ),
       ),
     );
   }

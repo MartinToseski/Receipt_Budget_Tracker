@@ -1,10 +1,12 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
+from .challenge_views import ChallengeJoinView, ChallengeViewSet, ChallengeWithdrawView
 from .views import CategoryController, ExpenseCategoryController
 
 router = SimpleRouter()
 router.register("categories", CategoryController, basename="category")
+router.register("challenges", ChallengeViewSet, basename="challenge")
 
 urlpatterns = [
     path("categories/summary/", ExpenseCategoryController.as_view(), name="category-summary"),
@@ -18,5 +20,7 @@ urlpatterns = [
         CategoryController.as_view({"post": "retry_auto_categorisation"}),
         name="expense-categorisation",
     ),
+    path("challenges/<int:pk>/join/", ChallengeJoinView.as_view(), name="challenge-join"),
+    path("challenges/<int:pk>/withdraw/", ChallengeWithdrawView.as_view(), name="challenge-withdraw"),
     *router.urls,
 ]

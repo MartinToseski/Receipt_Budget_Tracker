@@ -1,12 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../../challenge_store.dart';
+import '../services/challenge_service.dart';
 
-class LeaderboardPage extends StatelessWidget {
-  const LeaderboardPage({super.key, required this.challengeId});
+class LeaderboardPage extends StatefulWidget {
+  const LeaderboardPage({
+    super.key,
+    required this.challengeId,
+    this.currentUsername,
+  });
 
   final String challengeId;
+  final String? currentUsername;
 
+  @override
+  State<LeaderboardPage> createState() => _LeaderboardPageState();
+}
+
+class _LeaderboardPageState extends State<LeaderboardPage> {
   static const green = Color(0xFF08785C);
   static const greenSoft = Color(0xFFDCEDE5);
   static const background = Color(0xFFF4F7F5);
@@ -16,29 +27,84 @@ class LeaderboardPage extends StatelessWidget {
   static const danger = Color(0xFFD14343);
   static const dangerSoft = Color(0xFFFDECEC);
 
+  final ChallengeService _challengeService = ChallengeService();
+
+  Challenge? _challenge;
+  List<Participant> _participants = const [];
+  bool _isLoading = true;
+  String? _errorMessage;
+
   @override
-  Widget build(BuildContext context) {
-    final challenge = ChallengeStore.getById(challengeId);
-    final participants = challenge != null
-        ? List<Participant>.from(challenge.participants)
+  void initState() {
+    super.initState();
+    _loadLeaderboard(showSpinner: true);
+  }
+
+  Future<void> _loadLeaderboard({bool showSpinner = false}) async {
+    final cachedChallenge = ChallengeStore.getById(widget.challengeId);
+    final cachedList = cachedChallenge != null
+        ? List<Participant>.from(cachedChallenge.participants)
         : <Participant>[];
 
-    participants.sort((a, b) => b.points.compareTo(a.points));
+    setState(() {
+      _challenge = cachedChallenge;
+      if (cachedList.isNotEmpty && _participants.isEmpty) {
+        _participants = cachedList;
+      }
+      if (showSpinner && _participants.isEmpty) {
+        _isLoading = true;
+      }
+      _errorMessage = null;
+    });
 
-    final rank1 = participants.isNotEmpty ? participants[0] : null;
-    final rank2 = participants.length > 1 ? participants[1] : null;
-    final rank3 = participants.length > 2 ? participants[2] : null;
+    try {
+      await _challengeService.getChallenge(
+        widget.challengeId,
+        currentUsername: widget.currentUsername,
+      );
+      final entries = await _challengeService.getLeaderboard(
+        widget.challengeId,
+        currentUsername: widget.currentUsername,
+      );
+      if (mounted) {
+        setState(() {
+          _challenge = ChallengeStore.getById(widget.challengeId) ?? _challenge;
+          _participants = entries;
+          _isLoading = false;
+          _errorMessage = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          if (_participants.isEmpty) {
+            _errorMessage = e.toString();
+          }
+        });
+      }
+    }
+  }
 
-    final remainingParticipants = participants.length > 2
-        ? participants.sublist(2)
-        : participants;
+  @override
+  Widget build(BuildContext context) {
+    final sorted = List<Participant>.from(_participants)
+      ..sort((a, b) => b.points.compareTo(a.points));
+
+    final rank1 = sorted.isNotEmpty ? sorted[0] : null;
+    final rank2 = sorted.length > 1 ? sorted[1] : null;
+    final rank3 = sorted.length > 2 ? sorted[2] : null;
+
+    final remainingParticipants = sorted.length > 2
+        ? sorted.sublist(2)
+        : sorted;
 
     return Scaffold(
       backgroundColor: background,
       body: SafeArea(
         child: Column(
           children: [
-            // Top Bar
+// Top Bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               child: Row(
@@ -48,126 +114,181 @@ class LeaderboardPage extends StatelessWidget {
                     icon: const Icon(Icons.chevron_left, color: dark, size: 30),
                   ),
                   const SizedBox(width: 4),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Leaderboard',
-                        style: TextStyle(
-                          color: dark,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Leaderboard',
+                          style: TextStyle(
+                            color: dark,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                      if (challenge != null)
-                        Text(
-                          '${challenge.title} · Day ${challenge.currentDay ?? 4} of ${challenge.totalDays ?? 7}',
-                          style: const TextStyle(color: muted, fontSize: 13),
-                        ),
-                    ],
+                        if (_challenge != null)
+                          Text(
+                            _challenge!.currentDay != null && _challenge!.totalDays != null
+                                ? '${_challenge!.title} · Day ${_challenge!.currentDay} of ${_challenge!.totalDays}'
+                                : _challenge!.title,
+                            style: const TextStyle(
+                              color: muted,
+                              fontSize: 13,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
 
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  children: [
-                    const SizedBox(height: 12),
-                    // Podium View
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        // Rank 2 (Left)
-                        if (rank2 != null)
-                          _buildPodiumColumn(
-                            rank: 2,
-                            participant: rank2,
-                            barHeight: 90,
-                            barColor: greenSoft,
-                            textColor: green,
+              child: RefreshIndicator(
+                color: green,
+                onRefresh: () => _loadLeaderboard(showSpinner: false),
+                child: _isLoading
+                    ? const Center(child: CircularProgressIndicator(color: green))
+                    : _errorMessage != null && sorted.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              const SizedBox(height: 120),
+                              Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                                  child: Column(
+                                    children: [
+                                      const Icon(Icons.leaderboard_outlined, size: 44, color: muted),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        _errorMessage!,
+                                        style: const TextStyle(color: muted, fontSize: 14),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 16),
+                                      FilledButton(
+                                        onPressed: () => _loadLeaderboard(showSpinner: true),
+                                        style: FilledButton.styleFrom(backgroundColor: green),
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
                           )
-                        else
-                          const SizedBox(width: 90),
+                        : sorted.isEmpty
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: const [
+                                  SizedBox(height: 140),
+                                  Center(
+                                    child: Text(
+                                      'No participants on the leaderboard yet.',
+                                      style: TextStyle(color: muted, fontSize: 15),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : SingleChildScrollView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.symmetric(horizontal: 20),
+                                child: Column(
+                                  children: [
+                                    const SizedBox(height: 12),
+                                    // Podium View
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        if (rank2 != null)
+                                          _buildPodiumColumn(
+                                            rank: 2,
+                                            participant: rank2,
+                                            barHeight: 90,
+                                            barColor: greenSoft,
+                                            textColor: green,
+                                          )
+                                        else
+                                          const SizedBox(width: 90),
 
-                        const SizedBox(width: 12),
+                                        const SizedBox(width: 12),
 
-                        // Rank 1 (Center)
-                        if (rank1 != null)
-                          _buildPodiumColumn(
-                            rank: 1,
-                            participant: rank1,
-                            barHeight: 130,
-                            barColor: green,
-                            textColor: Colors.white,
-                          )
-                        else
-                          const SizedBox(width: 100),
+                                        if (rank1 != null)
+                                          _buildPodiumColumn(
+                                            rank: 1,
+                                            participant: rank1,
+                                            barHeight: 130,
+                                            barColor: green,
+                                            textColor: Colors.white,
+                                          )
+                                        else
+                                          const SizedBox(width: 100),
 
-                        const SizedBox(width: 12),
+                                        const SizedBox(width: 12),
 
-                        // Rank 3 (Right)
-                        if (rank3 != null)
-                          _buildPodiumColumn(
-                            rank: 3,
-                            participant: rank3,
-                            barHeight: 70,
-                            barColor: greenSoft,
-                            textColor: green,
-                          )
-                        else
-                          const SizedBox(width: 90),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
+                                        if (rank3 != null)
+                                          _buildPodiumColumn(
+                                            rank: 3,
+                                            participant: rank3,
+                                            barHeight: 70,
+                                            barColor: greenSoft,
+                                            textColor: green,
+                                          )
+                                        else
+                                          const SizedBox(width: 90),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 24),
 
-                    // Remaining List
-                    Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: border.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        itemCount: remainingParticipants.length,
-                        separatorBuilder: (context, index) => const Divider(
-                          color: Color(0xFFF0F4F2),
-                          height: 1,
-                          indent: 16,
-                          endIndent: 16,
-                        ),
-                        itemBuilder: (context, index) {
-                          final p = remainingParticipants[index];
-                          final rankNumber = participants.indexOf(p) + 1;
-                          return _buildLeaderboardRow(rankNumber, p);
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 24),
+// Remaining List
+                                    Container(
+                                      width: double.infinity,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(color: border.withValues(alpha: 0.6)),
+                                      ),
+                                      child: ListView.separated(
+                                        shrinkWrap: true,
+                                        physics: const NeverScrollableScrollPhysics(),
+                                        itemCount: remainingParticipants.length,
+                                        separatorBuilder: (context, index) => const Divider(
+                                          color: Color(0xFFF0F4F2),
+                                          height: 1,
+                                          indent: 16,
+                                          endIndent: 16,
+                                        ),
+                                        itemBuilder: (context, index) {
+                                          final p = remainingParticipants[index];
+                                          final rankNumber = sorted.indexOf(p) + 1;
+                                          return _buildLeaderboardRow(rankNumber, p);
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(height: 24),
 
-                    // Privacy Note
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.lock_outline, size: 16, color: muted),
-                        SizedBox(width: 6),
-                        Text(
-                          'Only points are shared — your purchases stay private.',
-                          style: TextStyle(color: muted, fontSize: 13),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                  ],
-                ),
+                                    // Privacy Note
+                                    const Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.lock_outline, size: 16, color: muted),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Only points are shared — your purchases stay private.',
+                                          style: TextStyle(
+                                            color: muted,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 24),
+                                  ],
+                                ),
+                              ),
               ),
             ),
           ],

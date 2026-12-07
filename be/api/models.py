@@ -2,6 +2,93 @@ from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
+from decimal import Decimal
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class Challenge(models.Model):
+    class ChallengeType(models.TextChoices):
+        BUDGET_CAP = "Budget_Cap", "Budget Cap"
+        ZERO_SPEND = "Zero_Spend", "Zero Spend"
+
+    organiser = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="organised_challenges",
+    )
+    title = models.CharField(max_length=150)
+    description = models.TextField(blank=True, default="")
+    challenge_type = models.CharField(max_length=20, choices=ChallengeType.choices)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    created_date = models.DateField(auto_now_add=True)
+    max_budget = models.IntegerField(null=True, blank=True)
+    max_strikes = models.IntegerField(default=2)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["-created_date", "-id"]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def has_started(self):
+        return timezone.localdate() >= self.start_date
+
+
+class ChallengeCategory(models.Model):
+    challenge = models.ForeignKey(
+        Challenge,
+        on_delete=models.CASCADE,
+        related_name="challenge_categories",
+    )
+    category = models.ForeignKey(
+        "Category",
+        on_delete=models.CASCADE,
+        related_name="challenge_links",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["challenge", "category"], name="unique_challenge_category"),
+        ]
+
+    def __str__(self):
+        return f"{self.challenge.title} -> {self.category.name}"
+
+
+class ChallengeParticipant(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "Active", "Active"
+        FAILED = "Failed", "Failed"
+        COMPLETED = "Completed", "Completed"
+
+    challenge = models.ForeignKey(
+        Challenge,
+        on_delete=models.CASCADE,
+        related_name="participants",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="challenge_participations",
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    strike_count = models.IntegerField(default=0)
+    current_spent = models.FloatField(default=0.0)
+    joined_date = models.DateField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["challenge", "user"], name="unique_challenge_participant"),
+        ]
+        ordering = ["-joined_date", "id"]
+
+    def __str__(self):
+        return f"{self.user} in {self.challenge} ({self.status})"
 
 
 class EmailVerification(models.Model):
