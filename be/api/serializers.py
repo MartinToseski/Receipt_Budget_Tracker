@@ -68,13 +68,15 @@ class ExpenseItemSerializer(serializers.ModelSerializer):
         model = ExpenseItem
         fields = [
             "id",
-            "name",
-            "detail",
-            "amount",
+            "product_name",
+            "quantity",
+            "unit_price",
+            "total_price",
             "category",
+            "detail",
             "is_summary",
         ]
-        read_only_fields = ["id"]
+        read_only_fields = ["id", "detail", "is_summary"]
 
 
 class ExpenseSerializer(serializers.ModelSerializer):
@@ -89,16 +91,21 @@ class ExpenseSerializer(serializers.ModelSerializer):
             "date",
             "category",
             "recurring",
+            "source",
             "items",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = [
+            "id",
+            "source",
+            "created_at",
+            "updated_at",
+        ]
 
     @transaction.atomic
     def create(self, validated_data):
         items_data = validated_data.pop("items", [])
-
         expense = Expense.objects.create(**validated_data)
 
         ExpenseItem.objects.bulk_create([
