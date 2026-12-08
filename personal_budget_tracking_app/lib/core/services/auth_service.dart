@@ -187,6 +187,8 @@ class AuthService {
         },
       );
 
+      if (await getToken() != token) return null;
+
       if (response.statusCode == 200) {
         final user = _decodeResponse(response);
 
@@ -248,6 +250,18 @@ class AuthService {
     } finally {
       await clearSession();
     }
+  }
+
+  Future<Map<String, dynamic>?> getCurrentUserProfile() async {
+    final token = await getToken();
+    if (token == null || token.isEmpty) return null;
+
+    final user = await getSavedUser();
+    if (await getToken() != token) return null;
+    if (user == null || (user['email']?.toString().trim().isEmpty ?? true)) {
+      return validateSession();
+    }
+    return user;
   }
 
   // GET CURRENT USER NAME

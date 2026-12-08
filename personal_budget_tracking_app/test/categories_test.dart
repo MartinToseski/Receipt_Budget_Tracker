@@ -130,7 +130,10 @@ Future<void> _pump(WidgetTester tester, Widget home) async {
 
 void main() {
   setUp(() {
-    FlutterSecureStorage.setMockInitialValues({'auth_token': 'test-token'});
+    FlutterSecureStorage.setMockInitialValues({
+      'auth_token': 'test-token',
+      'auth_user': '{"full_name":"Test User","email":"test@example.com"}',
+    });
     api = FakeApi();
     CategoryStore.service = CategoryService(client: api.client);
     CategoryStore.categories.clear();

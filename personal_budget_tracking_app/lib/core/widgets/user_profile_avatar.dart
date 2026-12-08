@@ -1,22 +1,43 @@
-
 import 'package:flutter/material.dart';
 
 import '../../features/auth/presentation/pages/login_page.dart';
 import '../services/auth_service.dart';
 
-class UserProfileAvatar extends StatelessWidget {
-  const UserProfileAvatar({
-    super.key,
-    this.radius = 16,
-    this.userName = 'Sasha',
-    this.userEmail = 'sasha@example.com',
-  });
+class UserProfileAvatar extends StatefulWidget {
+  const UserProfileAvatar({super.key, this.radius = 16});
 
   final double radius;
-  final String userName;
-  final String userEmail;
 
-  static final AuthService _authService = AuthService();
+  @override
+  State<UserProfileAvatar> createState() => _UserProfileAvatarState();
+}
+
+class _UserProfileAvatarState extends State<UserProfileAvatar> {
+  static const _authService = AuthService();
+  late final _profile = _authService.getCurrentUserProfile();
+
+  String _name(Map<String, dynamic>? profile) =>
+      (profile?['full_name'] ?? profile?['name'])?.toString().trim() ?? '';
+
+  Widget _avatar(Map<String, dynamic>? profile, double radius) {
+    final name = _name(profile);
+    final email = profile?['email']?.toString().trim() ?? '';
+    final label = name.isEmpty ? email : name;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFF7956C9),
+      child: label.isEmpty
+          ? Icon(Icons.person_outline, color: Colors.white, size: radius)
+          : Text(
+              label.characters.first.toUpperCase(),
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: radius * 0.8,
+              ),
+            ),
+    );
+  }
 
   void _showLogoutConfirmation(BuildContext context) {
     showDialog(
@@ -58,10 +79,7 @@ class UserProfileAvatar extends StatelessWidget {
                 const Text(
                   'Are you sure you want to log out of your account?',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF718078),
-                    fontSize: 14,
-                  ),
+                  style: TextStyle(color: Color(0xFF718078), fontSize: 14),
                 ),
                 const SizedBox(height: 24),
                 Row(
@@ -74,9 +92,7 @@ class UserProfileAvatar extends StatelessWidget {
                             Navigator.pop(dialogContext);
                           },
                           style: OutlinedButton.styleFrom(
-                            side: const BorderSide(
-                              color: Color(0xFFE2E9E5),
-                            ),
+                            side: const BorderSide(color: Color(0xFFE2E9E5)),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(24),
                             ),
@@ -133,9 +149,7 @@ class UserProfileAvatar extends StatelessWidget {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(24),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
         return SafeArea(
@@ -153,42 +167,41 @@ class UserProfileAvatar extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: const Color(0xFF7956C9),
-                  child: Text(
-                    userName.isNotEmpty
-                        ? userName[0].toUpperCase()
-                        : 'S',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 26,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  userName,
-                  style: const TextStyle(
-                    color: Color(0xFF17231F),
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  userEmail,
-                  style: const TextStyle(
-                    color: Color(0xFF718078),
-                    fontSize: 14,
-                  ),
+                FutureBuilder<Map<String, dynamic>?>(
+                  future: _profile,
+                  builder: (context, snapshot) {
+                    final profile = snapshot.data;
+                    final email = profile?['email']?.toString().trim() ?? '';
+                    return Column(
+                      children: [
+                        _avatar(profile, 32),
+                        const SizedBox(height: 12),
+                        Text(
+                          _name(profile).isEmpty ? 'Account' : _name(profile),
+                          style: const TextStyle(
+                            color: Color(0xFF17231F),
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (email.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            email,
+                            style: const TextStyle(
+                              color: Color(0xFF718078),
+                              fontSize: 14,
+                            ),
+                          ),
+                        ] else if (snapshot.connectionState ==
+                            ConnectionState.done)
+                          const Text('Profile details unavailable'),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 20),
-                const Divider(
-                  color: Color(0xFFE2E9E5),
-                  height: 1,
-                ),
+                const Divider(color: Color(0xFFE2E9E5), height: 1),
                 const SizedBox(height: 8),
                 InkWell(
                   borderRadius: BorderRadius.circular(16),
@@ -251,9 +264,7 @@ class UserProfileAvatar extends StatelessWidget {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -263,31 +274,17 @@ class UserProfileAvatar extends StatelessWidget {
 
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(
-        builder: (_) => const LoginPage(),
-      ),
+      MaterialPageRoute(builder: (_) => const LoginPage()),
       (route) => false,
     );
   }
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>?>(
+    future: _profile,
+    builder: (context, snapshot) => GestureDetector(
       onTap: () => _openProfileMenu(context),
-      child: CircleAvatar(
-        radius: radius,
-        backgroundColor: const Color(0xFF7956C9),
-        child: Text(
-          userName.isNotEmpty
-              ? userName[0].toUpperCase()
-              : 'S',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: radius * 0.8,
-          ),
-        ),
-      ),
-    );
-  }
+      child: _avatar(snapshot.data, widget.radius),
+    ),
+  );
 }
