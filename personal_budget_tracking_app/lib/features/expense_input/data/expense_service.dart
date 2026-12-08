@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../../../../core/services/auth_service.dart';
+import '../../../core/services/auth_service.dart';
 import '../models/expense_model.dart';
 
 class ExpenseService {

@@ -83,3 +83,125 @@ class Category(models.Model):
 
     def __str__(self):
         return self.name
+
+class Visualisation(models.Model):
+    CHART_TYPES = [
+        ("donut", "Donut"),
+        ("bar", "Bar"),
+        ("line", "Line"),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="visualisations",
+    )
+
+    name = models.CharField(max_length=100)
+
+    chart_type = models.CharField(
+        max_length=20,
+        choices=CHART_TYPES,
+        default="donut",
+    )
+
+    date_from = models.DateField()
+    date_to = models.DateField()
+
+    categories = models.JSONField(
+        default=list,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name
+
+
+class SpendingAnalysis(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="spending_analyses",
+    )
+
+    period_start = models.DateField()
+    period_end = models.DateField()
+
+    total_spending = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+
+    average_spending = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+
+    min_spending = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+
+    max_spending = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+    )
+
+    top_category = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+    )
+
+    spending_trend = models.CharField(
+        max_length=50,
+        blank=True,
+        default="",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.period_start} - {self.period_end}"
+
+
+class MonthlyReport(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="monthly_reports",
+    )
+
+    month = models.PositiveSmallIntegerField()
+    year = models.PositiveSmallIntegerField()
+
+    recommendation_summary = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    generated_at = models.DateTimeField(auto_now_add=True)
+
+    email_sent = models.BooleanField(default=False)
+
+    sent_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "year", "month"], name="unique_monthly_report_per_user",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.month}/{self.year}"
