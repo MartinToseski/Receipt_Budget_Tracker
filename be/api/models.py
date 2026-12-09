@@ -4,6 +4,52 @@ from django.db import models
 from django.db.models.functions import Lower
 
 
+class EmailVerification(models.Model):
+    """The current email verification challenge for a newly registered user."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="email_verification",
+    )
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    last_sent_at = models.DateTimeField()
+    verified_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Email verification for {self.user.email}"
+
+
+class MonthlyReportEmailSchedule(models.Model):
+    """Per-user schedule for sending the previous completed month's report."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="monthly_report_email_schedule",
+    )
+    enabled = models.BooleanField(default=False)
+    day_of_month = models.PositiveSmallIntegerField(default=1)
+    send_time = models.TimeField(default="09:00:00")
+    timezone = models.CharField(max_length=64, default=settings.TIME_ZONE)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    last_sent_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    last_sent_month = models.PositiveSmallIntegerField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(day_of_month__gte=1, day_of_month__lte=31),
+                name="monthly_schedule_day_between_1_and_31",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Monthly report schedule for {self.user.email}"
+
+
 class Expense(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

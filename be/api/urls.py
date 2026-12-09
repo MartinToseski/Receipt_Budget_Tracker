@@ -5,6 +5,9 @@ from .views import (
     LoginView,
     LogoutView,
     CurrentUserView,
+    ResendVerificationView,
+    ReportEmailScheduleView,
+    VerifyEmailView,
     ExpenseViewSet,
 )
 
@@ -22,9 +25,16 @@ router.register("monthly-reports", MonthlyReportViewSet, basename="monthly-repor
 
 urlpatterns = [
     path("register/", RegistrationView.as_view(), name="register"),
+    path("verify-email/", VerifyEmailView.as_view(), name="verify-email"),
+    path("resend-verification/", ResendVerificationView.as_view(), name="resend-verification"),
     path("login/", LoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
+    path(
+        "report-email-schedule/",
+        ReportEmailScheduleView.as_view(),
+        name="report-email-schedule",
+    ),
 
     path("", include("api.categorisation.urls")),
     path(

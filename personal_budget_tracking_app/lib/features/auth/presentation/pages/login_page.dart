@@ -39,20 +39,16 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _isLoading = true);
 
     try {
-      final result = await _authService.login(
+      await _authService.login(
         email: _emailController.text,
         password: _passwordController.text,
       );
 
       if (!mounted) return;
 
-      final user = Map<String, dynamic>.from(result['user']);
-
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(
-          builder: (_) => const ExpenseListPage(),
-        ),
+        MaterialPageRoute(builder: (_) => const ExpenseListPage()),
         (route) => false,
       );
     } catch (error) {
@@ -60,9 +56,7 @@ class _LoginPageState extends State<LoginPage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -125,8 +119,9 @@ class _LoginPageState extends State<LoginPage> {
                           return 'Please enter your email.';
                         }
 
-                        final emailRegex =
-                            RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                        final emailRegex = RegExp(
+                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                        );
 
                         if (!emailRegex.hasMatch(value.trim())) {
                           return 'Please enter a valid email address.';
@@ -177,8 +172,8 @@ class _LoginPageState extends State<LoginPage> {
 
                     const SizedBox(height: 22),
 
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
                       children: [
                         const Text("Don't have an account? "),
                         TextButton(
@@ -188,8 +183,7 @@ class _LoginPageState extends State<LoginPage> {
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (_) =>
-                                          const RegistrationPage(),
+                                      builder: (_) => const RegistrationPage(),
                                     ),
                                   );
                                 },

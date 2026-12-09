@@ -1,12 +1,31 @@
+import logging
+
 from django.contrib.auth import authenticate
+from django.contrib.auth.models import User
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .serializers import RegistrationSerializer, LoginSerializer, ExpenseSerializer
-from .models import Expense
+from .emailing import (
+    VERIFICATION_RESEND_COOLDOWN,
+    is_email_verified,
+    issue_verification_code,
+    verify_code,
+)
+from .models import EmailVerification, Expense, MonthlyReportEmailSchedule
+from .serializers import (
+    ExpenseSerializer,
+    LoginSerializer,
+    RegistrationSerializer,
+    ReportEmailScheduleSerializer,
+)
+
+
+logger = logging.getLogger(__name__)
 
 
 class RegistrationView(APIView):
@@ -16,11 +35,19 @@ class RegistrationView(APIView):
         serializer = RegistrationSerializer(data=request.data)
 
         if serializer.is_valid():
-            user = serializer.save()
+            try:
+                user = serializer.save()
+            except Exception:
+                logger.exception("Unable to send registration verification email")
+                return Response(
+                    {"detail": "Unable to send the verification email. Please try again later."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
 
             return Response(
                 {
-                    "message": "Registration successful.",
+                    "message": "Registration successful. Check your email for a verification code.",
+                    "email_verification_required": True,
                     "user": {
                         "id": user.id,
                         "full_name": user.first_name,
@@ -34,6 +61,78 @@ class RegistrationView(APIView):
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
         )
+
+
+class VerifyEmailView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = str(request.data.get("email", "")).strip().lower()
+        code = str(request.data.get("code", "")).strip()
+        if not email or len(code) != 6 or not code.isdigit():
+            return Response(
+                {"detail": "Enter the 6-digit verification code."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.filter(
+            email__iexact=email,
+        ).first()
+        if user is None:
+            return Response(
+                {"detail": "Invalid verification code."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            user = type(user).objects.select_for_update().get(pk=user.pk)
+            verified, message = verify_code(user, code)
+        if not verified:
+            return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"message": message}, status=status.HTTP_200_OK)
+
+
+class ResendVerificationView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = str(request.data.get("email", "")).strip().lower()
+        if not email:
+            return Response(
+                {"detail": "Email is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user = User.objects.filter(email__iexact=email).first()
+        generic = {
+            "message": "If an unverified account exists, a verification code has been sent."
+        }
+        if user is None or is_email_verified(user):
+            return Response(generic, status=status.HTTP_200_OK)
+
+        try:
+            with transaction.atomic():
+                verification = EmailVerification.objects.select_for_update().get(
+                    user=user,
+                )
+                retry_at = verification.last_sent_at + VERIFICATION_RESEND_COOLDOWN
+                now = timezone.now()
+                if retry_at > now:
+                    return Response(
+                        {
+                            "detail": "Please wait before requesting another code.",
+                            "retry_after": int((retry_at - now).total_seconds()),
+                        },
+                        status=status.HTTP_429_TOO_MANY_REQUESTS,
+                    )
+                issue_verification_code(user)
+        except Exception:
+            logger.exception("Unable to resend verification email")
+            return Response(
+                {"detail": "Unable to send the verification email. Please try again later."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response(generic, status=status.HTTP_200_OK)
 
 
 class LoginView(APIView):
@@ -89,6 +188,51 @@ class CurrentUserView(APIView):
             "full_name": user.first_name,
             "email": user.email,
         })
+
+
+class ReportEmailScheduleView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def _get_schedule(self, user):
+        schedule, _ = MonthlyReportEmailSchedule.objects.get_or_create(
+            user=user,
+            defaults={"timezone": timezone.get_current_timezone_name()},
+        )
+        return schedule
+
+    def get(self, request):
+        return Response(
+            ReportEmailScheduleSerializer(
+                self._get_schedule(request.user),
+                context={"request": request},
+            ).data
+        )
+
+    def put(self, request):
+        return self._update(request, partial=False)
+
+    def patch(self, request):
+        return self._update(request, partial=True)
+
+    def _update(self, request, partial):
+        schedule = self._get_schedule(request.user)
+        serializer = ReportEmailScheduleSerializer(
+            schedule,
+            data=request.data,
+            partial=partial,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        schedule = serializer.save()
+        if schedule.timezone != timezone.get_current_timezone_name():
+            schedule.timezone = timezone.get_current_timezone_name()
+            schedule.save(update_fields=["timezone", "updated_at"])
+        return Response(
+            ReportEmailScheduleSerializer(
+                schedule,
+                context={"request": request},
+            ).data
+        )
 
 
 class ExpenseViewSet(viewsets.ModelViewSet):

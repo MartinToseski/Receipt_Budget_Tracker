@@ -1,9 +1,9 @@
-
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/services/auth_service.dart';
+import 'email_verification_page.dart';
 
 class RegistrationPage extends StatefulWidget {
   const RegistrationPage({super.key});
@@ -45,7 +45,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
     });
 
     try {
-      final result = await _authService.register(
+      await _authService.register(
         fullName: _fullNameController.text,
         email: _emailController.text,
         password: _passwordController.text,
@@ -54,25 +54,11 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
       if (!mounted) return;
 
-      setState(() {
-        _isLoading = false;
-      });
-
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Account created!'),
-          content: Text(
-            result['message'] ?? 'Registration successful.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('OK'),
-            ),
-          ],
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              EmailVerificationPage(email: _emailController.text.trim()),
         ),
       );
     } on RegistrationException catch (error) {
@@ -97,9 +83,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            error.toString().replaceFirst('Exception: ', ''),
-          ),
+          content: Text(error.toString().replaceFirst('Exception: ', '')),
           backgroundColor: Colors.red.shade700,
         ),
       );
@@ -109,9 +93,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-      ),
+      appBar: AppBar(backgroundColor: Colors.transparent),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
