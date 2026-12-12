@@ -3,6 +3,7 @@ class RecurringExpenseRecord {
     required this.id,
     required this.name,
     required this.amount,
+    this.currency = 'EUR',
     required this.category,
     required this.startDate,
     required this.frequency,
@@ -13,6 +14,7 @@ class RecurringExpenseRecord {
   final int? id;
   final String name;
   final double amount;
+  final String currency;
   final String category;
   final DateTime startDate;
   final String frequency;
@@ -24,6 +26,7 @@ class RecurringExpenseRecord {
       id: json['id'] as int?,
       name: json['name']?.toString() ?? '',
       amount: double.parse(json['amount'].toString()),
+      currency: json['currency']?.toString() ?? 'EUR',
       category: json['category']?.toString() ?? '',
       startDate: DateTime.parse(json['start_date'].toString()),
       frequency: json['frequency']?.toString() ?? 'monthly',
@@ -36,6 +39,7 @@ class RecurringExpenseRecord {
     return {
       'name': name,
       'amount': amount.toStringAsFixed(2),
+      'currency': currency,
       'category': category,
       'start_date': _formatDate(startDate),
       'frequency': frequency,

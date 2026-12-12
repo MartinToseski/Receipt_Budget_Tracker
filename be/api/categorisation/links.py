@@ -7,7 +7,7 @@ from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
 
-from ..models import Category, Expense, ExpenseItem
+from ..models import Category, Expense, ExpenseItem, RecurringExpense
 
 
 def _default_text_q():
@@ -36,11 +36,25 @@ def assign_if_uncategorised(expense_id, category):
         .filter(_default_text_q())
         .update(category=category.name, updated_at=timezone.now())
     )
+    if changed:
+        # Reuse the category on later runs of a schedule seeded by an expense.
+        RecurringExpense.objects.filter(
+            user=category.user, occurrences__expense_id=expense_id
+        ).filter(_default_text_q()).update(category=category.name, updated_at=timezone.now())
     return changed > 0
+
+
+def assign_schedule_if_uncategorised(schedule_id, category):
+    return RecurringExpense.objects.filter(id=schedule_id, user=category.user).filter(
+        _default_text_q()
+    ).update(category=category.name, updated_at=timezone.now()) > 0
 
 
 def rename(category, old_name, new_name):
     ExpenseItem.objects.filter(expense__user=category.user, category__iexact=old_name).update(category=new_name)
+    RecurringExpense.objects.filter(user=category.user, category__iexact=old_name).update(
+        category=new_name, updated_at=timezone.now()
+    )
     return Expense.objects.filter(user=category.user, category__iexact=old_name).update(
         category=new_name, updated_at=timezone.now()
     )
@@ -48,6 +62,9 @@ def rename(category, old_name, new_name):
 
 def move_to_default(category):
     ExpenseItem.objects.filter(expense__user=category.user, category__iexact=category.name).update(category="")
+    RecurringExpense.objects.filter(user=category.user, category__iexact=category.name).update(
+        category="", updated_at=timezone.now()
+    )
     return Expense.objects.filter(user=category.user, category__iexact=category.name).update(
         category="", updated_at=timezone.now()
     )

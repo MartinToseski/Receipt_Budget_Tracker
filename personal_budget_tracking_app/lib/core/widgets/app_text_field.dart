@@ -8,11 +8,13 @@ class AppTextField extends StatelessWidget {
     this.controller,
     this.keyboardType,
     this.obscureText = false,
+    this.readOnly = false,
     this.prefixIcon,
     this.suffixIcon,
     this.maxLines = 1,
     this.errorText,
     this.validator,
+    this.onChanged,
     this.textInputAction,
     this.autofillHints,
   });
@@ -22,11 +24,13 @@ class AppTextField extends StatelessWidget {
   final TextEditingController? controller;
   final TextInputType? keyboardType;
   final bool obscureText;
+  final bool readOnly;
   final IconData? prefixIcon;
   final Widget? suffixIcon;
   final int maxLines;
   final String? errorText;
   final String? Function(String?)? validator;
+  final ValueChanged<String>? onChanged;
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
 
@@ -48,8 +52,10 @@ class AppTextField extends StatelessWidget {
           controller: controller,
           keyboardType: keyboardType,
           obscureText: obscureText,
+          readOnly: readOnly,
           maxLines: obscureText ? 1 : maxLines,
           validator: validator,
+          onChanged: onChanged,
           textInputAction: textInputAction,
           autofillHints: autofillHints,
           decoration: InputDecoration(

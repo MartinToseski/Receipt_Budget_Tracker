@@ -1,29 +1,37 @@
+from django.db import transaction
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 
-from .models import Expense, RecurringExpense
+from .models import RecurringExpense
 
 
 class RecurringExpenseSerializer(serializers.ModelSerializer):
+    currency = serializers.RegexField(r"\A[A-Za-z]{3}\Z", required=False)
+
     class Meta:
-        model = Expense
+        model = RecurringExpense
         fields = [
             "id",
-            "merchant",
+            "name",
             "amount",
-            "date",
+            "currency",
+            "start_date",
             "category",
-            "recurring",
-            "source",
-            "items",
+            "frequency",
+            "next_due_date",
+            "is_active",
             "created_at",
             "updated_at",
         ]
         read_only_fields = [
             "id",
-            "source",
+            "next_due_date",
             "created_at",
             "updated_at",
         ]
+
+    def validate_currency(self, value):
+        return value.upper()
 
     def validate_amount(self, value):
         if value <= 0:
@@ -35,7 +43,9 @@ class RecurringExpenseSerializer(serializers.ModelSerializer):
     def validate_start_date(self, value):
         from django.utils import timezone
 
-        if value < timezone.localdate():
+        if value < timezone.localdate() and (
+            self.instance is None or value != self.instance.start_date
+        ):
             raise serializers.ValidationError(
                 "Start date cannot be in the past."
             )
@@ -44,3 +54,13 @@ class RecurringExpenseSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         validated_data["next_due_date"] = validated_data["start_date"]
         return super().create(validated_data)
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        instance = RecurringExpense.objects.select_for_update().filter(pk=instance.pk).first()
+        if instance is None:
+            raise NotFound()
+        start_date = validated_data.get("start_date", instance.start_date)
+        if start_date != instance.start_date and not instance.occurrences.exists():
+            validated_data["next_due_date"] = start_date
+        return super().update(instance, validated_data)

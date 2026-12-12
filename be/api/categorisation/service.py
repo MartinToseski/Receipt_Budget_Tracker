@@ -4,7 +4,7 @@ import threading
 from django.conf import settings
 from django.db import connection
 
-from ..models import Category, Expense
+from ..models import Category, Expense, RecurringExpense
 from . import links
 from .llm_client import LLMTimeout, LLMUnavailable, get_llm
 
@@ -54,42 +54,71 @@ class AutoCategorisationController:
     @classmethod
     def start(cls, expense_id):
         """Run after the save. Never raises, so the save is never affected."""
-        if settings.CATEGORISATION_RUN_INLINE:
-            cls._run_safely(expense_id)
-        else:
-            threading.Thread(target=cls._run_in_thread, args=(expense_id,), daemon=True).start()
+        cls._start(expense_id, schedule=False)
 
     @classmethod
-    def _run_in_thread(cls, expense_id):
+    def start_schedule(cls, schedule_id):
+        cls._start(schedule_id, schedule=True)
+
+    @classmethod
+    def _start(cls, record_id, *, schedule):
+        if settings.CATEGORISATION_RUN_INLINE:
+            cls._run_safely(record_id, schedule)
+        else:
+            threading.Thread(
+                target=cls._run_in_thread, args=(record_id, schedule), daemon=True
+            ).start()
+
+    @classmethod
+    def _run_in_thread(cls, record_id, schedule):
         try:
-            cls._run_safely(expense_id)
+            cls._run_safely(record_id, schedule)
         finally:
             connection.close()
 
     @classmethod
-    def _run_safely(cls, expense_id):
+    def _run_safely(cls, record_id, schedule):
         try:
-            cls().run(expense_id)
+            controller = cls()
+            if schedule:
+                controller.run_schedule(record_id)
+            else:
+                controller.run(record_id)
         except Exception:
-            logger.exception("categorisation failed expense=%s", expense_id)
+            logger.exception(
+                "categorisation failed %s=%s", "schedule" if schedule else "expense", record_id
+            )
 
     def run(self, expense_id):
         expense = Expense.objects.filter(pk=expense_id).select_related("user").first()
         if expense is None:
             return None
-        if not links.category_of(expense).is_default:
-            return self._log("skipped", expense_id, 0)
-        categories = list(Category.objects.filter(user=expense.user, is_default=False))
-        if not categories:
-            return self._log("not_recognised", expense_id, 0)
+        item_names = [item.product_name for item in expense.items.all() if not item.is_summary]
+        return self._categorise(
+            expense, expense.merchant, item_names, links.assign_if_uncategorised, "expense"
+        )
 
-        item_names = [i.name for i in expense.items.all() if not i.is_summary]
+    def run_schedule(self, schedule_id):
+        schedule = RecurringExpense.objects.filter(pk=schedule_id).select_related("user").first()
+        if schedule is None:
+            return None
+        return self._categorise(
+            schedule, schedule.name, [], links.assign_schedule_if_uncategorised, "schedule"
+        )
+
+    def _categorise(self, record, merchant, item_names, assign, kind):
+        if not links.category_of(record).is_default:
+            return self._log("skipped", record.pk, 0, kind)
+        categories = list(Category.objects.filter(user=record.user, is_default=False))
+        if not categories:
+            return self._log("not_recognised", record.pk, 0, kind)
+
         names = [c.name for c in categories]
         outcome, attempts = "timeout", 0
         for attempts in range(1, settings.LLM_MAX_RETRIES + 2):
             try:
                 answer = self.llm.suggest_category(
-                    expense.merchant, item_names, names, timeout=settings.LLM_TIMEOUT_SECONDS
+                    merchant, item_names, names, timeout=settings.LLM_TIMEOUT_SECONDS
                 )
             except LLMTimeout:
                 outcome = "timeout"
@@ -100,12 +129,12 @@ class AutoCategorisationController:
             category = self._match(answer, categories)
             if category is None:
                 outcome = "not_recognised"
-            elif links.assign_if_uncategorised(expense_id, category):
+            elif assign(record.pk, category):
                 outcome = "assigned"
             else:
                 outcome = "skipped"  # the user chose a category in the meantime
             break
-        return self._log(outcome, expense_id, attempts)
+        return self._log(outcome, record.pk, attempts, kind)
 
     @staticmethod
     def _match(answer, categories):
@@ -115,7 +144,7 @@ class AutoCategorisationController:
         return next((c for c in categories if c.name.strip().casefold() == wanted), None)
 
     @staticmethod
-    def _log(outcome, expense_id, attempts):
+    def _log(outcome, record_id, attempts, kind):
         # No merchant, items or amounts in the log.
-        logger.info("categorisation outcome=%s expense=%s attempts=%s", outcome, expense_id, attempts)
+        logger.info("categorisation outcome=%s %s=%s attempts=%s", outcome, kind, record_id, attempts)
         return outcome

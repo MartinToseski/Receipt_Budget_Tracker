@@ -1,5 +1,7 @@
 from django.contrib.auth import authenticate
-from rest_framework import status, viewsets
+from django.db.models import Q
+from django.db.models.functions import Trim
+from rest_framework import serializers, status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -7,6 +9,7 @@ from rest_framework.views import APIView
 
 from .serializers import RegistrationSerializer, LoginSerializer, ExpenseSerializer
 from .models import Expense
+from .categorisation.service import DEFAULT_CATEGORY_NAME
 
 
 class RegistrationView(APIView):
@@ -91,6 +94,20 @@ class CurrentUserView(APIView):
         })
 
 
+class ExpenseListFilters(serializers.Serializer):
+    category = serializers.CharField(required=False, allow_blank=True)
+    date_from = serializers.DateField(required=False)
+    date_to = serializers.DateField(required=False)
+    uncategorised = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        start = attrs.get("date_from")
+        end = attrs.get("date_to")
+        if start is not None and end is not None and start > end:
+            raise serializers.ValidationError({"date_to": "Use a date on or after the start date."})
+        return attrs
+
+
 class ExpenseViewSet(viewsets.ModelViewSet):
     serializer_class = ExpenseSerializer
     permission_classes = [IsAuthenticated]
@@ -100,12 +117,24 @@ class ExpenseViewSet(viewsets.ModelViewSet):
             user=self.request.user
         ).prefetch_related("items")
 
-        category = self.request.query_params.get("category")
-        date_from = self.request.query_params.get("date_from")
-        date_to = self.request.query_params.get("date_to")
+        if self.action != "list":
+            return queryset
 
-        if category:
-            queryset = queryset.filter(category__iexact=category)
+        filters = ExpenseListFilters(data=self.request.query_params)
+        filters.is_valid(raise_exception=True)
+        criteria = filters.validated_data
+        category = criteria.get("category")
+        date_from = criteria.get("date_from")
+        date_to = criteria.get("date_to")
+
+        if category or criteria.get("uncategorised"):
+            queryset = queryset.alias(category_name=Trim("category"))
+            if criteria.get("uncategorised"):
+                queryset = queryset.filter(
+                    Q(category_name="") | Q(category_name__iexact=DEFAULT_CATEGORY_NAME)
+                )
+            else:
+                queryset = queryset.filter(category_name__iexact=category)
 
         if date_from:
             queryset = queryset.filter(date__gte=date_from)

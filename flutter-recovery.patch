@@ -1,0 +1,798 @@
+diff --git a/personal_budget_tracking_app/lib/features/expense_input/models/expense_model.dart b/personal_budget_tracking_app/lib/features/expense_input/models/expense_model.dart
+index 86202b7..364333f 100644
+--- a/personal_budget_tracking_app/lib/features/expense_input/models/expense_model.dart
++++ b/personal_budget_tracking_app/lib/features/expense_input/models/expense_model.dart
+@@ -25,17 +25,16 @@ class ExpenseRecord {
+ 
+   factory ExpenseRecord.fromJson(Map<String, dynamic> json) {
+     return ExpenseRecord(
+-      id: json['id'] as int,
++      id: json['id'] as int?,
+       merchant: json['merchant']?.toString() ?? '',
+-      amount: double.parse(json['amount'].toString()),
++      amount: _parseDouble(json['amount']) ?? 0,
+       date: DateTime.parse(json['date'].toString()),
+       category: json['category']?.toString() ?? '',
+       recurring: json['recurring'] as bool? ?? false,
+       source: json['source']?.toString() ?? 'manual',
+       items: (json['items'] as List<dynamic>? ?? [])
+-          .map(
+-            (item) => ExpenseItemRecord.fromJson(item as Map<String, dynamic>),
+-          )
++          .whereType<Map<String, dynamic>>()
++          .map(ExpenseItemRecord.fromJson)
+           .toList(),
+       createdAt: json['created_at'] == null
+           ? null
+@@ -62,7 +61,17 @@ class ExpenseRecord {
+   double get calculatedTotal {
+     if (items.isEmpty) return amount;
+ 
+-    return items.fold<double>(0, (total, item) => total + item.amount);
++    final itemTotal = items.fold<double>(
++      0,
++      (total, item) => total + (item.totalPrice ?? 0),
++    );
++
++    return itemTotal;
++  }
++
++  static double? _parseDouble(dynamic value) {
++    if (value == null || value.toString().trim().isEmpty) return null;
++    return double.tryParse(value.toString().replaceAll(',', '.'));
+   }
+ 
+   static String _formatDate(DateTime date) {
+@@ -76,39 +85,62 @@ class ExpenseRecord {
+ 
+ class ExpenseItemRecord {
+   final int? id;
+-  final String name;
+-  final String detail;
+-  final double amount;
++  final String productName;
++  final double quantity;
++  final double? unitPrice;
++  final double? totalPrice;
+   final String category;
++
++  // Legacy information retained for older expense records.
++  final String detail;
+   final bool isSummary;
+ 
+   const ExpenseItemRecord({
+     this.id,
+-    required this.name,
+-    this.detail = '',
+-    required this.amount,
++    required this.productName,
++    this.quantity = 1,
++    this.unitPrice,
++    this.totalPrice,
+     this.category = '',
++    this.detail = '',
+     this.isSummary = false,
+   });
+ 
+   factory ExpenseItemRecord.fromJson(Map<String, dynamic> json) {
++    double? parse(dynamic value) {
++      if (value == null || value.toString().trim().isEmpty) return null;
++      return double.tryParse(value.toString().replaceAll(',', '.'));
++    }
++
+     return ExpenseItemRecord(
+       id: json['id'] as int?,
+-      name: json['name']?.toString() ?? '',
+-      detail: json['detail']?.toString() ?? '',
+-      amount: double.parse(json['amount'].toString()),
++      productName: (
++        json['product_name'] ?? json['name'] ?? ''
++      ).toString(),
++      quantity: parse(json['quantity']) ?? 1,
++      unitPrice: parse(json['unit_price']),
++      totalPrice: parse(
++        json['total_price'] ?? json['amount'],
++      ),
+       category: json['category']?.toString() ?? '',
++      detail: json['detail']?.toString() ?? '',
+       isSummary: json['is_summary'] as bool? ?? false,
+     );
+   }
+ 
+   Map<String, dynamic> toJson() {
+     return {
+-      'name': name,
+-      'detail': detail,
+-      'amount': amount.toStringAsFixed(2),
++      'product_name': productName,
++      'quantity': quantity.toString(),
++      'unit_price': unitPrice?.toString(),
++      'total_price': totalPrice?.toString(),
+       'category': category,
+-      'is_summary': isSummary,
+     };
+   }
+-}
++
++  // Compatibility getters for existing pages that still display the old
++  // ReceiptLineItem-style properties.
++  String get name => productName;
++
++  double get amount => totalPrice ?? 0;
++}
+\ No newline at end of file
+diff --git a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/create_expense_page.dart b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/create_expense_page.dart
+index 2c3a63b..550d181 100644
+--- a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/create_expense_page.dart
++++ b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/create_expense_page.dart
+@@ -38,11 +38,11 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
+         recurring: data.recurring,
+         items: data.items.map((item) {
+           return ExpenseItemRecord(
+-            name: item.name,
+-            detail: item.detail,
+-            amount: item.amount,
++            productName: item.productName,
++            quantity: item.quantity,
++            unitPrice: item.unitPrice,
++            totalPrice: item.totalPrice,
+             category: item.category ?? '',
+-            isSummary: item.isSummary,
+           );
+         }).toList(),
+       );
+diff --git a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/edit_expense_page.dart b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/edit_expense_page.dart
+index 17d3ef3..c71a30a 100644
+--- a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/edit_expense_page.dart
++++ b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/edit_expense_page.dart
+@@ -45,12 +45,11 @@ class _EditExpensePageState extends State<EditExpensePage> {
+       recurring: data.recurring,
+       items: data.items.map((item) {
+         return ExpenseItemRecord(
+-          id: null,
+-          name: item.name,
+-          detail: item.detail,
+-          amount: item.amount,
++          productName: item.productName,
++          quantity: item.quantity,
++          unitPrice: item.unitPrice,
++          totalPrice: item.totalPrice,
+           category: item.category ?? '',
+-          isSummary: item.isSummary,
+         );
+       }).toList(),
+       createdAt: widget.expense.createdAt,
+diff --git a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/expense_form.dart b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/expense_form.dart
+index 704069a..a367246 100644
+--- a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/expense_form.dart
++++ b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/expense_form.dart
+@@ -403,10 +403,12 @@ class _ItemInputCardState extends State<_ItemInputCard> {
+ 
+     widget.onSave(
+       ReceiptLineItem(
+-        name: name,
++        productName: name,
++        quantity: quantity,
++        unitPrice: price,
++        totalPrice: lineAmount,
+         detail:
+             '$quantityText${_quantityUnit.isEmpty ? '' : ' $_quantityUnit'} × ${formatEuro(price)}',
+-        amount: lineAmount,
+         category: widget.initialItem?.category,
+         isSummary: widget.initialItem?.isSummary ?? false,
+       ),
+diff --git a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/expense_ui.dart b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/expense_ui.dart
+index f6af779..aea5f1f 100644
+--- a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/expense_ui.dart
++++ b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/expense_ui.dart
+@@ -34,137 +34,44 @@ const appFieldLabelStyle = TextStyle(
+ 
+ /// One line on a receipt / one item inside an expense.
+ class ReceiptLineItem {
+-  final String name;
+-  final String detail; // e.g. "2 × €1.19" or "0.82 kg × €8.99"
+-  final double amount;
++  final String productName;
++  final double quantity;
++  final double? unitPrice;
++  final double totalPrice;
+   final String? category;
+ 
+-  /// true for an aggregated row such as "Other items · 6 items".
++  // Retained for older demo and manually entered items.
++  final String detail;
+   final bool isSummary;
+ 
+   const ReceiptLineItem({
+-    required this.name,
+-    required this.detail,
+-    required this.amount,
++    String? productName,
++    String? name,
++    this.quantity = 1,
++    this.unitPrice,
++    double? totalPrice,
++    double? amount,
+     this.category,
++    this.detail = '',
+     this.isSummary = false,
+-  });
+-}
++  }) : productName = productName ?? name ?? '',
++       totalPrice = totalPrice ?? amount ?? 0;
+ 
+-/// Extra demo details for the sample expenses on the list page, so the
+-/// details and edit pages show items without changing expense_list_page.dart.
+-class DemoExpenseExtras {
+-  final String time;
+-  final String location;
+-  final String source;
+-  final List<ReceiptLineItem> items;
+-
+-  const DemoExpenseExtras({
+-    required this.time,
+-    required this.location,
+-    required this.source,
+-    required this.items,
+-  });
++  // Compatibility getters for pages that have not yet been migrated.
++  String get name => productName;
++  double get amount => totalPrice;
++
++  String get displayDetail {
++    if (detail.isNotEmpty) return detail;
++
++    if (unitPrice == null) {
++      return 'Quantity: $quantity';
++    }
++
++    return '$quantity × ${formatEuro(unitPrice!)}';
++  }
+ }
+ 
+-const demoExpenseExtras = <String, DemoExpenseExtras>{
+-  'Maxima': DemoExpenseExtras(
+-    time: '12:41',
+-    location: 'Savanorių pr.',
+-    source: 'Scanned receipt',
+-    items: [
+-      ReceiptLineItem(
+-        name: 'Milk 2.5% 1 L',
+-        detail: '2 × €1.19',
+-        amount: 2.38,
+-        category: 'Groceries',
+-      ),
+-      ReceiptLineItem(
+-        name: 'Chicken fillet',
+-        detail: '0.82 kg × €8.99',
+-        amount: 7.37,
+-        category: 'Groceries',
+-      ),
+-      ReceiptLineItem(
+-        name: 'Dish soap',
+-        detail: '1 × €2.49',
+-        amount: 2.49,
+-        category: 'Housing',
+-      ),
+-      ReceiptLineItem(
+-        name: 'Other items',
+-        detail: '6 items',
+-        amount: 21.93,
+-        isSummary: true,
+-      ),
+-    ],
+-  ),
+-  'Caffeine': DemoExpenseExtras(
+-    time: '08:15',
+-    location: 'Laisvės al.',
+-    source: 'Added manually',
+-    items: [
+-      ReceiptLineItem(name: 'Flat white', detail: '1 × €3.90', amount: 3.90),
+-    ],
+-  ),
+-  'Bolt': DemoExpenseExtras(
+-    time: '18:20',
+-    location: 'Kaunas',
+-    source: 'Added manually',
+-    items: [
+-      ReceiptLineItem(
+-        name: 'Ride',
+-        detail: '4.2 km',
+-        amount: 6.40,
+-        category: 'Transport',
+-      ),
+-    ],
+-  ),
+-  'Spotify': DemoExpenseExtras(
+-    time: '09:00',
+-    location: 'Online',
+-    source: 'Recurring expense',
+-    items: [
+-      ReceiptLineItem(
+-        name: 'Premium Individual',
+-        detail: '1 month',
+-        amount: 10.99,
+-        category: 'Subscriptions',
+-      ),
+-    ],
+-  ),
+-  'Lidl': DemoExpenseExtras(
+-    time: '17:05',
+-    location: 'Pramonės pr.',
+-    source: 'Scanned receipt',
+-    items: [
+-      ReceiptLineItem(
+-        name: 'Pasta',
+-        detail: '2 × €1.49',
+-        amount: 2.98,
+-        category: 'Groceries',
+-      ),
+-      ReceiptLineItem(
+-        name: 'Tomatoes',
+-        detail: '0.95 kg × €2.99',
+-        amount: 2.84,
+-        category: 'Groceries',
+-      ),
+-      ReceiptLineItem(
+-        name: 'Laundry detergent',
+-        detail: '1 × €8.99',
+-        amount: 8.99,
+-        category: 'Housing',
+-      ),
+-      ReceiptLineItem(
+-        name: 'Other items',
+-        detail: '4 items',
+-        amount: 6.72,
+-        isSummary: true,
+-      ),
+-    ],
+-  ),
+-};
+ 
+ // ---------------------------------------------------------------------------
+ // Helpers
+@@ -919,7 +826,7 @@ class EditableItemTile extends StatelessWidget {
+                   ),
+                   const SizedBox(height: 2),
+                   Text(
+-                    item.detail,
++                    item.displayDetail,
+                     style: const TextStyle(
+                       color: ExpenseColors.muted,
+                       fontSize: 11,
+diff --git a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/review_receipt_page.dart b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/review_receipt_page.dart
+index e9840bd..5abc186 100644
+--- a/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/review_receipt_page.dart
++++ b/personal_budget_tracking_app/lib/features/expense_input/presentation/pages/review_receipt_page.dart
+@@ -8,45 +8,84 @@ import 'expense_ui.dart';
+ 
+ class _ReceiptDraftItem {
+   _ReceiptDraftItem({
+-    required this.name,
+-    required this.detail,
+-    required this.amount,
+-    required this.isSummary,
+-  });
+-
+-  final TextEditingController name;
+-  final TextEditingController detail;
+-  final TextEditingController amount;
+-  bool isSummary;
++    required String productName,
++    required String quantity,
++    required String unitPrice,
++    required String totalPrice,
++  }) : productName = TextEditingController(text: productName),
++       quantity = TextEditingController(text: quantity),
++       unitPrice = TextEditingController(text: unitPrice),
++       totalPrice = TextEditingController(text: totalPrice);
++
++  final TextEditingController productName;
++  final TextEditingController quantity;
++  final TextEditingController unitPrice;
++  final TextEditingController totalPrice;
+ 
+   factory _ReceiptDraftItem.fromJson(Map<String, dynamic> json) {
+     return _ReceiptDraftItem(
+-      name: TextEditingController(text: json['name']?.toString() ?? ''),
+-      detail: TextEditingController(text: json['detail']?.toString() ?? ''),
+-      amount: TextEditingController(text: json['amount']?.toString() ?? ''),
+-      isSummary: json['is_summary'] == true,
++      productName: json['product_name']?.toString() ?? '',
++      // Quantity defaults to 1 when OCR did not identify it.
++      quantity: json['quantity']?.toString() ?? '1',
++      unitPrice: json['unit_price']?.toString() ?? '',
++      totalPrice: json['total_price']?.toString() ?? '',
+     );
+   }
+ 
+   void dispose() {
+-    name.dispose();
+-    detail.dispose();
+-    amount.dispose();
++    productName.dispose();
++    quantity.dispose();
++    unitPrice.dispose();
++    totalPrice.dispose();
+   }
+ 
+   Map<String, dynamic> toJson() {
++    final parsedQuantity = _parseNumber(quantity.text);
++    final parsedUnitPrice = _parseNumber(unitPrice.text);
++    final enteredTotal = _parseNumber(totalPrice.text);
++
++    // If the line total is missing but quantity and unit price are known,
++    // calculate it. Otherwise leave it null rather than inventing a value.
++    final resolvedTotal =
++        enteredTotal ??
++        (parsedQuantity != null && parsedUnitPrice != null
++            ? double.parse(
++                (parsedQuantity * parsedUnitPrice).toStringAsFixed(2),
++              )
++            : null);
++
+     return {
+-      'name': name.text.trim(),
+-      'detail': detail.text.trim(),
+-      'amount': _parseAmount(amount.text).toStringAsFixed(2),
++      'product_name': productName.text.trim(),
++      'quantity': _formatNumber(parsedQuantity!),
++      'unit_price': parsedUnitPrice == null
++          ? null
++          : _formatNumber(parsedUnitPrice),
++      'total_price': resolvedTotal == null
++          ? null
++          : resolvedTotal.toStringAsFixed(2),
+       'category': '',
+-      'is_summary': isSummary,
+     };
+   }
+ }
+ 
+-double _parseAmount(String value) {
+-  return double.tryParse(value.trim().replaceAll(',', '.')) ?? double.nan;
++double? _parseNumber(String value) {
++  final cleaned = value.trim().replaceAll(',', '.');
++
++  if (cleaned.isEmpty) return null;
++
++  final parsed = double.tryParse(cleaned);
++
++  if (parsed == null || !parsed.isFinite) return null;
++
++  return parsed;
++}
++
++String _formatNumber(double value) {
++  if (value == value.roundToDouble()) {
++    return value.toInt().toString();
++  }
++
++  return value.toString();
+ }
+ 
+ class ReviewReceiptPage extends StatefulWidget {
+@@ -82,9 +121,11 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+     _merchantController = TextEditingController(
+       text: data['merchant']?.toString() ?? '',
+     );
++
+     _totalController = TextEditingController(
+       text: data['total']?.toString() ?? '',
+     );
++
+     _dateController = TextEditingController(
+       text:
+           data['date']?.toString() ??
+@@ -92,6 +133,7 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+     );
+ 
+     final rawItems = data['items'] as List? ?? [];
++
+     _items = rawItems
+         .whereType<Map>()
+         .map(
+@@ -106,6 +148,22 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+     if (data['error'] != null) {
+       _warnings.add(data['error'].toString());
+     }
++
++    _totalController.addListener(_refreshSummary);
++
++    for (final item in _items) {
++      _attachItemListeners(item);
++    }
++  }
++
++  void _attachItemListeners(_ReceiptDraftItem item) {
++    item.quantity.addListener(_refreshSummary);
++    item.unitPrice.addListener(_refreshSummary);
++    item.totalPrice.addListener(_refreshSummary);
++  }
++
++  void _refreshSummary() {
++    if (mounted) setState(() {});
+   }
+ 
+   @override
+@@ -122,20 +180,31 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+   }
+ 
+   double get _itemsTotal {
+-    return _items.where((item) => !item.isSummary).fold<double>(0, (
+-      total,
+-      item,
+-    ) {
+-      final amount = _parseAmount(item.amount.text);
+-      return total + (amount.isFinite ? amount : 0);
++    return _items.fold<double>(0, (total, item) {
++      final lineTotal = _lineTotal(item);
++      return total + (lineTotal ?? 0);
+     });
+   }
+ 
+-  double? get _receiptTotal {
+-    final value = _parseAmount(_totalController.text);
+-    return value.isFinite ? value : null;
++  bool get _hasIncompleteLineTotals {
++    return _items.any((item) => _lineTotal(item) == null);
+   }
+ 
++  double? _lineTotal(_ReceiptDraftItem item) {
++    final enteredTotal = _parseNumber(item.totalPrice.text);
++
++    if (enteredTotal != null) return enteredTotal;
++
++    final quantity = _parseNumber(item.quantity.text);
++    final unitPrice = _parseNumber(item.unitPrice.text);
++
++    if (quantity == null || unitPrice == null) return null;
++
++    return double.parse((quantity * unitPrice).toStringAsFixed(2));
++  }
++
++  double? get _receiptTotal => _parseNumber(_totalController.text);
++
+   Future<void> _pickDate() async {
+     final current = DateTime.tryParse(_dateController.text) ?? DateTime.now();
+ 
+@@ -146,25 +215,26 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+       lastDate: DateTime(2100),
+     );
+ 
+-    if (picked != null) {
+-      _dateController.text =
+-          '${picked.year.toString().padLeft(4, '0')}-'
+-          '${picked.month.toString().padLeft(2, '0')}-'
+-          '${picked.day.toString().padLeft(2, '0')}';
+-      setState(() {});
+-    }
++    if (picked == null || !mounted) return;
++
++    _dateController.text =
++        '${picked.year.toString().padLeft(4, '0')}-'
++        '${picked.month.toString().padLeft(2, '0')}-'
++        '${picked.day.toString().padLeft(2, '0')}';
+   }
+ 
+   void _addItem() {
++    final item = _ReceiptDraftItem(
++      productName: '',
++      quantity: '1',
++      unitPrice: '',
++      totalPrice: '',
++    );
++
++    _attachItemListeners(item);
++
+     setState(() {
+-      _items.add(
+-        _ReceiptDraftItem(
+-          name: TextEditingController(),
+-          detail: TextEditingController(),
+-          amount: TextEditingController(),
+-          isSummary: false,
+-        ),
+-      );
++      _items.add(item);
+     });
+   }
+ 
+@@ -193,23 +263,45 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+     }
+ 
+     if (date == null) {
+-      _showError('Enter a valid date in YYYY-MM-DD format.');
++      _showError('Enter a valid receipt date.');
+       return;
+     }
+ 
+-    if (amount == null || amount <= 0) {
++    if (amount == null || !amount.isFinite || amount <= 0) {
+       _showError('Enter a valid total greater than zero.');
+       return;
+     }
+ 
++    if (_items.length > 200) {
++      _showError('A receipt cannot contain more than 200 items.');
++      return;
++    }
++
+     final itemData = <Map<String, dynamic>>[];
+ 
+     for (final item in _items) {
+-      final name = item.name.text.trim();
+-      final itemAmount = _parseAmount(item.amount.text);
++      final name = item.productName.text.trim();
++      final quantity = _parseNumber(item.quantity.text);
++      final unitPrice = _parseNumber(item.unitPrice.text);
++      final totalPrice = _lineTotal(item);
++
++      if (name.isEmpty) {
++        _showError('Every item needs a product name.');
++        return;
++      }
++
++      if (quantity == null || quantity <= 0) {
++        _showError('Enter a valid quantity for "$name".');
++        return;
++      }
+ 
+-      if (name.isEmpty || !itemAmount.isFinite || itemAmount < 0) {
+-        _showError('Check each item name and amount.');
++      if (unitPrice != null && unitPrice < 0) {
++        _showError('Unit price cannot be negative for "$name".');
++        return;
++      }
++
++      if (totalPrice != null && (!totalPrice.isFinite || totalPrice < 0)) {
++        _showError('Enter a valid line total for "$name".');
+         return;
+       }
+ 
+@@ -231,9 +323,9 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+ 
+       final messenger = ScaffoldMessenger.of(context);
+       final navigator = Navigator.of(context);
+-      final savedId = int.tryParse(saved['id'].toString());
++      final savedId = int.tryParse(saved['id']?.toString() ?? '');
+ 
+-      // Close review and scanner, returning to the expense list.
++      // Close the review page and scanner, returning to the expense list.
+       navigator
+         ..pop()
+         ..pop(true);
+@@ -341,7 +433,7 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+                       children: [
+                         const Expanded(child: FieldLabel('Items')),
+                         TextButton.icon(
+-                          onPressed: _addItem,
++                          onPressed: _isSaving ? null : _addItem,
+                           icon: const Icon(Icons.add, size: 18),
+                           label: const Text('Add item'),
+                         ),
+@@ -406,6 +498,24 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+   Widget _buildSummary(double? difference) {
+     final matches = difference != null && difference.abs() < 0.01;
+ 
++    String message;
++
++    if (_items.isEmpty) {
++      message = 'No item lines were extracted.';
++    } else if (_hasIncompleteLineTotals) {
++      message =
++          'Some item totals are unknown. Check them before relying on '
++          'the comparison.';
++    } else if (difference == null) {
++      message = 'Enter the receipt total to compare it with the items.';
++    } else if (matches) {
++      message = 'Item total matches the receipt total.';
++    } else {
++      message =
++          'Item total differs from the receipt total by '
++          '${formatEuro(difference.abs())}. Check the values.';
++    }
++
+     return Container(
+       padding: const EdgeInsets.all(14),
+       decoration: BoxDecoration(
+@@ -416,7 +526,7 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+           Text(
+-            '${_items.length} items extracted',
++            '${_items.length} items',
+             style: const TextStyle(
+               color: ExpenseColors.green,
+               fontWeight: FontWeight.w700,
+@@ -424,12 +534,7 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+           ),
+           const SizedBox(height: 5),
+           Text(
+-            difference == null
+-                ? 'Enter the receipt total to compare it with the items.'
+-                : matches
+-                ? 'Item total matches the receipt total.'
+-                : 'Item total differs from the receipt total by '
+-                      '${formatEuro(difference.abs())}. Check the values.',
++            message,
+             style: const TextStyle(color: ExpenseColors.dark, fontSize: 12),
+           ),
+         ],
+@@ -494,11 +599,15 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+           Row(
+             children: [
+               Expanded(
+-                child: AppTextField(label: 'Item name', controller: item.name),
++                child: AppTextField(
++                  label: 'Product name',
++                  hint: 'e.g. Milk 2.5% 1 L',
++                  controller: item.productName,
++                ),
+               ),
+               IconButton(
+                 tooltip: 'Remove item',
+-                onPressed: () => _removeItem(index),
++                onPressed: _isSaving ? null : () => _removeItem(index),
+                 icon: const Icon(
+                   Icons.delete_outline,
+                   color: ExpenseColors.danger,
+@@ -511,34 +620,44 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
+             children: [
+               Expanded(
+                 child: AppTextField(
+-                  label: 'Quantity / detail',
+-                  controller: item.detail,
++                  label: 'Quantity',
++                  hint: '1',
++                  keyboardType: const TextInputType.numberWithOptions(
++                    decimal: true,
++                  ),
++                  controller: item.quantity,
+                 ),
+               ),
+               const SizedBox(width: 10),
+               Expanded(
+                 child: AppTextField(
+-                  label: 'Line amount',
++                  label: 'Unit price',
++                  hint: 'Unknown',
+                   prefixIcon: Icons.euro,
+                   keyboardType: const TextInputType.numberWithOptions(
+                     decimal: true,
+                   ),
+-                  controller: item.amount,
++                  controller: item.unitPrice,
+                 ),
+               ),
+             ],
+           ),
+-          CheckboxListTile(
+-            contentPadding: EdgeInsets.zero,
+-            dense: true,
+-            value: item.isSummary,
+-            title: const Text(
+-              'Summary row (tax, discount, subtotal, etc.)',
+-              style: TextStyle(fontSize: 12),
++          const SizedBox(height: 8),
++          AppTextField(
++            label: 'Line total',
++            hint: 'Unknown',
++            prefixIcon: Icons.euro,
++            keyboardType: const TextInputType.numberWithOptions(decimal: true),
++            controller: item.totalPrice,
++          ),
++          const SizedBox(height: 4),
++          const Align(
++            alignment: Alignment.centerLeft,
++            child: Text(
++              'Leave unit price or line total empty if it cannot be '
++              'identified from the receipt.',
++              style: TextStyle(color: ExpenseColors.muted, fontSize: 11),
+             ),
+-            onChanged: (value) {
+-              setState(() => item.isSummary = value ?? false);
+-            },
+           ),
+         ],
+       ),

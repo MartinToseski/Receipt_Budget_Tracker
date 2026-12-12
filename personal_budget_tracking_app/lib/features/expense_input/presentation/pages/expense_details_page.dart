@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../categories/category_store.dart';
+import '../../../categories/presentation/categorisation_feedback.dart';
 import '../../data/expense_service.dart';
+import '../../data/recurring_expense_service.dart';
 import '../../models/expense_model.dart';
+import '../../models/recurring_expense_model.dart';
 import 'edit_expense_page.dart';
 import 'expense_ui.dart';
+import 'edit_recurring_expense_page.dart';
 
 // Lets other presentation files import ReceiptLineItem through this file.
 export 'expense_ui.dart' show ReceiptLineItem;
@@ -15,9 +19,24 @@ export 'expense_ui.dart' show ReceiptLineItem;
 // ---------------------------------------------------------------------------
 
 class ExpenseDetailsPage extends StatefulWidget {
-  const ExpenseDetailsPage({super.key, required this.expense});
+  const ExpenseDetailsPage({
+    super.key,
+    required ExpenseRecord this.expense,
+    this.watchCategorisation = false,
+    this.onCategorised,
+  }) : schedule = null;
 
-  final ExpenseRecord expense;
+  const ExpenseDetailsPage.recurring({
+    super.key,
+    required RecurringExpenseRecord this.schedule,
+  }) : expense = null,
+       watchCategorisation = false,
+       onCategorised = null;
+
+  final ExpenseRecord? expense;
+  final RecurringExpenseRecord? schedule;
+  final bool watchCategorisation;
+  final VoidCallback? onCategorised;
 
   @override
   State<ExpenseDetailsPage> createState() => _ExpenseDetailsPageState();
@@ -31,13 +50,27 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   );
 
   final ExpenseService _expenseService = ExpenseService();
-
-  late ExpenseRecord _expense;
+  final RecurringExpenseService _recurringService = RecurringExpenseService();
+  ExpenseRecord? _expense;
+  RecurringExpenseRecord? _schedule;
 
   bool _isDeleting = false;
   bool _isUpdatingCategory = false;
+  bool _isOpeningEditor = false;
+  bool _isChangingSchedule = false;
   bool _hasChanges = false;
   bool _isHandlingPop = false;
+
+  bool get _actionInProgress =>
+      _isDeleting ||
+      _isUpdatingCategory ||
+      _isOpeningEditor ||
+      _isChangingSchedule;
+
+  String get _merchant => _schedule?.name ?? _expense!.merchant;
+  double get _amount => _schedule?.amount ?? _expense!.amount;
+  String get _currency => _schedule?.currency ?? _expense!.currency;
+  String get _categoryName => _schedule?.category ?? _expense!.category;
 
   void _returnToList({bool changed = false}) {
     if (!mounted) return;
@@ -64,30 +97,37 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   void initState() {
     super.initState();
     _expense = widget.expense;
+    _schedule = widget.schedule;
+    final id = _expense?.id;
+    if (widget.watchCategorisation && id != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        CategorisationFeedback.watch(
+          ScaffoldMessenger.of(context),
+          id,
+          chosenCategory: _categoryName,
+          navigator: Navigator.of(context),
+          onChange: () {
+            widget.onCategorised?.call();
+            if (mounted) _refreshExpense();
+          },
+        );
+      });
+    }
   }
 
   String get _category {
-    return _expense.category.trim().isEmpty
-        ? 'Uncategorised'
-        : _expense.category;
+    return _categoryName.trim().isEmpty ? uncategorised : _categoryName;
   }
 
   List<ReceiptLineItem> get _displayItems {
-    return _expense.items.map((item) {
-      return ReceiptLineItem(
-        name: item.name,
-        detail: item.detail,
-        amount: item.amount,
-        category: item.category.isEmpty ? null : item.category,
-        isSummary: item.isSummary,
-      );
-    }).toList();
+    return _expense?.items.map(ReceiptLineItem.fromRecord).toList() ?? [];
   }
 
-  IconData get _categoryIcon => expenseCategoryIcon(_expense.category);
+  IconData get _categoryIcon => expenseCategoryIcon(_categoryName);
 
   Future<void> _refreshExpense() async {
-    final id = _expense.id;
+    final id = _expense?.id;
     if (id == null) return;
 
     try {
@@ -112,12 +152,12 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   // -------------------------------------------------------------------------
 
   Future<void> _changeCategory() async {
-    if (_isUpdatingCategory) return;
+    if (_actionInProgress) return;
 
     final picked = await showCategoryPicker(
       context,
-      current: _expense.category.isEmpty ? null : _expense.category,
-      subtitle: '${_expense.merchant} · ${formatEuro(_expense.amount)}',
+      current: _categoryName.isEmpty ? null : _categoryName,
+      subtitle: '$_merchant · ${formatExpenseAmount(_amount, _currency)}',
     );
 
     if (picked == null || !mounted) return;
@@ -125,10 +165,12 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     final category = CategoryStore.byName(picked);
     // Same category as now: nothing to change.
     if (category == null ||
-        category.name.toLowerCase() == _category.toLowerCase())
+        category.name.toLowerCase() == _category.toLowerCase()) {
       return;
+    }
 
-    final id = _expense.id;
+    final schedule = _schedule;
+    final id = schedule?.id ?? _expense?.id;
 
     if (id == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -142,15 +184,17 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     });
 
     try {
-      await CategoryStore.service.assignToExpense(id, category.id!);
-      final saved = await _expenseService.getExpense(id);
-
-      if (!mounted) return;
-
-      setState(() {
-        _expense = saved;
-        _hasChanges = true;
-      });
+      if (schedule != null) {
+        final saved = await _recurringService.setCategory(id, category.name);
+        if (!mounted) return;
+        setState(() => _schedule = saved);
+      } else {
+        await CategoryStore.service.assignToExpense(id, category.id!);
+        final saved = await _expenseService.getExpense(id);
+        if (!mounted) return;
+        setState(() => _expense = saved);
+      }
+      _hasChanges = true;
 
       ScaffoldMessenger.of(
         context,
@@ -175,18 +219,97 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   // -------------------------------------------------------------------------
 
   Future<void> _openEdit() async {
-    final result = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => EditExpensePage(expense: _expense)),
-    );
-
-    if (result == true && mounted) {
+    final schedule = _schedule;
+    final id = schedule?.id ?? _expense?.id;
+    if (id == null || _actionInProgress) return;
+    setState(() => _isOpeningEditor = true);
+    try {
+      if (schedule != null) {
+        await _editSchedule(id);
+        return;
+      }
+      final current = await _expenseService.getExpense(id);
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final saved = await Navigator.push<ExpenseRecord>(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              EditExpensePage(expense: current, onMissing: _expenseMissing),
+        ),
+      );
+      if (!mounted || saved == null) return;
       setState(() {
+        _expense = saved;
         _hasChanges = true;
       });
-
-      await _refreshExpense();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Expense updated.')));
+    } on ExpenseNotFoundException {
+      _expenseMissing();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to open the editor: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isOpeningEditor = false);
     }
+  }
+
+  Future<void> _editSchedule(int id) async {
+    final current = await _recurringService.getSchedule(id);
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    final edited = await Navigator.push<RecurringExpenseRecord>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditRecurringExpensePage(record: current),
+      ),
+    );
+    if (!mounted || edited == null) return;
+    final saved = await _recurringService.update(
+      edited,
+      keepCurrentCategory: current.category == edited.category,
+    );
+    if (!mounted) return;
+    setState(() {
+      _schedule = saved;
+      _hasChanges = true;
+    });
+    showDemoSnackBar(context, 'Expense updated.');
+  }
+
+  Future<void> _toggleSchedule() async {
+    final schedule = _schedule;
+    final id = schedule?.id;
+    if (schedule == null || id == null || _actionInProgress) return;
+    setState(() => _isChangingSchedule = true);
+    try {
+      final saved = await _recurringService.setActive(id, !schedule.isActive);
+      if (!mounted) return;
+      setState(() {
+        _schedule = saved;
+        _hasChanges = true;
+      });
+      showDemoSnackBar(
+        context,
+        saved.isActive
+            ? 'Recurring expense resumed.'
+            : 'Recurring expense stopped.',
+      );
+    } catch (error) {
+      if (mounted) {
+        showDemoSnackBar(context, 'Unable to update schedule: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _isChangingSchedule = false);
+    }
+  }
+
+  void _expenseMissing() {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Expense not found.')));
+    _returnToList(changed: true);
   }
 
   // -------------------------------------------------------------------------
@@ -194,17 +317,20 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   // -------------------------------------------------------------------------
 
   Future<void> _confirmDelete() async {
-    if (_isDeleting) return;
+    if (_actionInProgress) return;
+    final schedule = _schedule;
 
     final confirmed = await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.4),
-      builder: (_) => DeleteExpenseDialog(expense: _expense),
+      builder: (_) => schedule == null
+          ? DeleteExpenseDialog(expense: _expense!)
+          : DeleteExpenseDialog.recurring(schedule: schedule),
     );
 
     if (confirmed != true || !mounted) return;
 
-    final id = _expense.id;
+    final id = schedule?.id ?? _expense?.id;
 
     if (id == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -218,11 +344,23 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
     });
 
     try {
-      await _expenseService.deleteExpense(id);
+      if (schedule == null) {
+        await _expenseService.deleteExpense(id);
+      } else {
+        await _recurringService.delete(id);
+      }
 
       if (!mounted) return;
 
-      // Tell the expense list that an expense was deleted.
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            schedule == null
+                ? 'Expense deleted.'
+                : 'Recurring expense deleted.',
+          ),
+        ),
+      );
       _returnToList(changed: true);
     } catch (error) {
       if (!mounted) return;
@@ -244,11 +382,14 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final items = _displayItems;
+    final schedule = _schedule;
 
     return PopScope<bool>(
-      canPop: !_hasChanges,
+      canPop: !_hasChanges && !_actionInProgress,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop || !_hasChanges || _isHandlingPop) return;
+        if (didPop || !_hasChanges || _isHandlingPop || _actionInProgress) {
+          return;
+        }
 
         _isHandlingPop = true;
         _returnToList();
@@ -259,12 +400,20 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           actions: [
             IconButton(
               tooltip: 'Edit',
-              onPressed: _openEdit,
+              onPressed: _actionInProgress ? null : _openEdit,
               icon: const Icon(Icons.edit_outlined),
             ),
+            if (schedule != null)
+              IconButton(
+                tooltip: schedule.isActive
+                    ? 'Stop recurring expense'
+                    : 'Resume recurring expense',
+                onPressed: _actionInProgress ? null : _toggleSchedule,
+                icon: Icon(schedule.isActive ? Icons.stop : Icons.play_arrow),
+              ),
             IconButton(
               tooltip: 'Delete',
-              onPressed: _isDeleting ? null : _confirmDelete,
+              onPressed: _actionInProgress ? null : _confirmDelete,
               icon: const Icon(
                 Icons.delete_outline,
                 color: ExpenseColors.danger,
@@ -288,7 +437,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
                       const SizedBox(height: 14),
                       _buildItemsCard(items),
                     ],
-                    if (_expense.recurring) ...[
+                    if (schedule != null || _expense?.recurring == true) ...[
                       const SizedBox(height: 14),
                       _buildRecurringCard(),
                     ],
@@ -316,7 +465,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
         ),
         const SizedBox(height: 10),
         Text(
-          _expense.merchant,
+          _merchant,
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -325,7 +474,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
         ),
         const SizedBox(height: 4),
         Text(
-          '−${formatEuro(_expense.amount)}',
+          '−${formatExpenseAmount(_amount, _currency)}',
           style: const TextStyle(
             fontSize: 34,
             fontWeight: FontWeight.w800,
@@ -340,19 +489,25 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
   }
 
   Widget _buildInfoCard() {
+    final schedule = _schedule;
+    final date = schedule == null
+        ? _expense!.date
+        : (schedule.isActive ? schedule.nextDueDate : schedule.startDate);
     return _Card(
       child: Column(
         children: [
           _InfoRow(
             icon: Icons.calendar_today_outlined,
-            label: 'Date',
-            value: Text(formatDate(_expense.date), style: _valueStyle),
+            label: schedule == null
+                ? 'Date'
+                : (schedule.isActive ? 'Next due' : 'First due date'),
+            value: Text(formatDate(date), style: _valueStyle),
           ),
           _InfoRow(
             icon: Icons.storefront_outlined,
             label: 'Merchant',
             value: Text(
-              _expense.merchant,
+              _merchant,
               style: _valueStyle,
               textAlign: TextAlign.end,
               maxLines: 1,
@@ -369,7 +524,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : InkWell(
-                    onTap: _changeCategory,
+                    onTap: _actionInProgress ? null : _changeCategory,
                     borderRadius: BorderRadius.circular(6),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
@@ -394,7 +549,9 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           _InfoRow(
             icon: Icons.receipt_long_outlined,
             label: 'Source',
-            value: Text(switch (_expense.source) {
+            value: Text(switch (schedule == null
+                ? _expense!.source
+                : 'recurring') {
               'receipt' => 'Scanned receipt',
               'recurring' => 'Recurring expense',
               _ => 'Added manually',
@@ -427,23 +584,38 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
           ),
           const SizedBox(height: 4),
           for (var i = 0; i < items.length; i++)
-            _ItemRow(item: items[i], showDivider: i < items.length - 1),
+            _ItemRow(
+              item: items[i],
+              currency: _currency,
+              showDivider: i < items.length - 1,
+            ),
         ],
       ),
     );
   }
 
   Widget _buildRecurringCard() {
+    final schedule = _schedule;
+    final subtitle = switch (schedule?.frequency) {
+      'weekly' => 'Weekly',
+      'monthly' => 'Monthly',
+      'yearly' => 'Yearly',
+      _ => schedule?.frequency,
+    };
     return _Card(
       padding: const EdgeInsets.all(16),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.repeat, color: ExpenseColors.green, size: 20),
-          SizedBox(width: 10),
+          const Icon(Icons.repeat, color: ExpenseColors.green, size: 20),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Recurring expense',
-              style: TextStyle(
+              schedule?.isActive == false
+                  ? 'Recurring expense · Stopped'
+                  : (subtitle == null
+                        ? 'Recurring expense'
+                        : 'Recurring expense · $subtitle'),
+              style: const TextStyle(
                 color: ExpenseColors.dark,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
@@ -461,12 +633,23 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
 // ---------------------------------------------------------------------------
 
 class DeleteExpenseDialog extends StatelessWidget {
-  const DeleteExpenseDialog({super.key, required this.expense});
+  const DeleteExpenseDialog({super.key, required ExpenseRecord this.expense})
+    : schedule = null;
+  const DeleteExpenseDialog.recurring({
+    super.key,
+    required RecurringExpenseRecord this.schedule,
+  }) : expense = null;
 
-  final ExpenseRecord expense;
+  final ExpenseRecord? expense;
+  final RecurringExpenseRecord? schedule;
 
   @override
   Widget build(BuildContext context) {
+    final recurringSchedule = schedule;
+    final description = recurringSchedule == null
+        ? '${expense!.merchant} · ${formatExpenseAmount(expense!.amount, expense!.currency)} will be removed from your records and statistics.'
+        : 'Delete the schedule for "${recurringSchedule.name}"? Previously recorded expenses will remain in your history.';
+
     return Dialog(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
@@ -487,9 +670,11 @@ class DeleteExpenseDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            const Text(
-              'Delete this expense?',
-              style: TextStyle(
+            Text(
+              recurringSchedule == null
+                  ? 'Delete this expense?'
+                  : 'Delete recurring expense?',
+              style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
                 color: ExpenseColors.dark,
@@ -497,8 +682,7 @@ class DeleteExpenseDialog extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '${expense.merchant} · ${formatEuro(expense.amount)} will be '
-              'removed from your records and statistics.',
+              description,
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 13,
@@ -616,9 +800,14 @@ class _InfoRow extends StatelessWidget {
 }
 
 class _ItemRow extends StatelessWidget {
-  const _ItemRow({required this.item, required this.showDivider});
+  const _ItemRow({
+    required this.item,
+    required this.currency,
+    required this.showDivider,
+  });
 
   final ReceiptLineItem item;
+  final String currency;
   final bool showDivider;
 
   @override
@@ -643,7 +832,7 @@ class _ItemRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      item.detail,
+                      item.displayDetail(currency),
                       style: const TextStyle(
                         color: ExpenseColors.muted,
                         fontSize: 11,
@@ -656,16 +845,15 @@ class _ItemRow extends StatelessWidget {
                 CategoryPill(item.category!),
                 const SizedBox(width: 12),
               ],
-              SizedBox(
-                width: 56,
-                child: Text(
-                  formatEuro(item.amount),
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    color: ExpenseColors.dark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+              Text(
+                item.totalPrice == null
+                    ? '—'
+                    : formatExpenseAmount(item.totalPrice!, currency),
+                textAlign: TextAlign.end,
+                style: const TextStyle(
+                  color: ExpenseColors.dark,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],

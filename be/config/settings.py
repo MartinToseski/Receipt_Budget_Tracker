@@ -28,7 +28,13 @@ SECRET_KEY = 'django-insecure-a@sdz0%i+j_y&pr%jicp*vpww0m1pv$wece29*zs=x-+%z+3$z
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    "127.0.0.1",
+    "localhost",
+    "[::1]",
+    "10.209.3.174",
+    "10.151.9.178",
+]
 
 
 # Application definition
@@ -39,11 +45,11 @@ INSTALLED_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
+    'api',  # Our runserver command extends the staticfiles command.
     'django.contrib.staticfiles',
     'rest_framework',
     'rest_framework.authtoken',
     'corsheaders',
-    'api',
 ]
 
 MIDDLEWARE = [
@@ -172,7 +178,7 @@ REST_FRAMEWORK = {
 }
 
 
-# Automatic categorisation (LLM). Read from the environment only; see be/.env.example.
+# Automatic categorisation (LLM). Configure locally in be/.env.
 LLM_PROVIDER = os.environ.get('LLM_PROVIDER', 'openai_compatible')  # openai_compatible | fake | disabled
 LLM_BASE_URL = os.environ.get('LLM_BASE_URL', '')
 LLM_API_KEY = os.environ.get('LLM_API_KEY', '')  # empty key: categorisation is disabled
@@ -181,9 +187,21 @@ LLM_TIMEOUT_SECONDS = float(os.environ.get('LLM_TIMEOUT_SECONDS', '5'))
 LLM_MAX_RETRIES = int(os.environ.get('LLM_MAX_RETRIES', '1'))
 CATEGORISATION_RUN_INLINE = os.environ.get('CATEGORISATION_RUN_INLINE', '').lower() in ('1', 'true', 'yes')
 
+# Tesseract runs locally. Receipt extraction uses the shared LLM by default.
+RECEIPT_OCR_LANG = os.environ.get('RECEIPT_OCR_LANG', 'lit+eng')
+RECEIPT_DEBUG_LOGGING = os.environ.get('RECEIPT_DEBUG_LOGGING', '').lower() in ('1', 'true', 'yes')
+RECEIPT_LLM_BASE_URL = os.environ.get('RECEIPT_LLM_BASE_URL') or LLM_BASE_URL
+RECEIPT_LLM_API_KEY = os.environ.get('RECEIPT_LLM_API_KEY') or LLM_API_KEY
+RECEIPT_LLM_MODEL = os.environ.get('RECEIPT_LLM_MODEL') or LLM_MODEL
+
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
     'handlers': {'console': {'class': 'logging.StreamHandler'}},
-    'loggers': {'api.categorisation': {'handlers': ['console'], 'level': 'INFO'}},
+    'loggers': {
+        'api.categorisation': {'handlers': ['console'], 'level': 'INFO'},
+        'api.receipts': {
+            'handlers': ['console'], 'level': 'INFO', 'propagate': False,
+        },
+    },
 }

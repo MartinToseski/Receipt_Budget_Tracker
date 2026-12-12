@@ -3,14 +3,24 @@ import 'package:flutter/material.dart';
 import 'expense_form.dart';
 import '../../models/expense_model.dart';
 import '../../data/expense_service.dart';
+import '../../data/receipt_service.dart';
+import '../../data/recurring_expense_service.dart';
+import '../../models/recurring_expense_model.dart';
 import 'expense_ui.dart';
-import '../../../categories/presentation/categorisation_feedback.dart';
+
+class CreatedExpense {
+  const CreatedExpense(this.expense) : schedule = null;
+  const CreatedExpense.schedule(this.schedule) : expense = null;
+
+  final ExpenseRecord? expense;
+  final RecurringExpenseRecord? schedule;
+}
 
 class CreateExpensePage extends StatefulWidget {
-  const CreateExpensePage({super.key, this.onCategorised});
+  const CreateExpensePage({super.key, this.receiptId, this.initialMerchant});
 
-  /// Runs when the new expense gets its category after the save (UC2).
-  final VoidCallback? onCategorised;
+  final int? receiptId;
+  final String? initialMerchant;
 
   @override
   State<CreateExpensePage> createState() => _CreateExpensePageState();
@@ -29,38 +39,55 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
     });
 
     try {
+      final receiptId = widget.receiptId;
+      if (receiptId == null && data.recurring) {
+        final schedule = await RecurringExpenseService().create(
+          RecurringExpenseRecord(
+            id: null,
+            name: data.merchant,
+            amount: data.amount,
+            currency: data.currency,
+            category: data.category,
+            startDate: data.date,
+            frequency: data.frequency,
+            nextDueDate: data.date,
+            isActive: true,
+          ),
+        );
+        if (mounted) Navigator.pop(context, CreatedExpense.schedule(schedule));
+        return;
+      }
+
       final expense = ExpenseRecord(
         id: null,
         merchant: data.merchant,
         amount: data.amount,
+        currency: data.currency,
         date: data.date,
         category: data.category,
         recurring: data.recurring,
-        items: data.items.map((item) {
-          return ExpenseItemRecord(
-            name: item.name,
-            detail: item.detail,
-            amount: item.amount,
-            category: item.category ?? '',
-            isSummary: item.isSummary,
-          );
-        }).toList(),
+        items: data.items.map((item) => item.toRecord()).toList(),
       );
 
-      final saved = await ExpenseService().createExpense(expense);
+      final saved = receiptId == null
+          ? await ExpenseService().createExpense(expense)
+          : ExpenseRecord.fromJson(
+              await ReceiptService().saveReceipt(
+                receiptId: receiptId,
+                merchant: expense.merchant,
+                date: expense.toJson()['date'] as String,
+                amount: expense.amount,
+                currency: expense.currency,
+                category: expense.category,
+                recurring: expense.recurring,
+                frequency: expense.recurring ? data.frequency : null,
+                items: expense.items.map((item) => item.toJson()).toList(),
+              ),
+            );
 
       if (!mounted) return;
 
-      final messenger = ScaffoldMessenger.of(context);
-      final navigator = Navigator.of(context);
-      Navigator.pop(context, true);
-      CategorisationFeedback.watch(
-        messenger,
-        saved.id!,
-        chosenCategory: data.category,
-        navigator: navigator,
-        onChange: widget.onCategorised,
-      );
+      Navigator.pop(context, CreatedExpense(saved));
     } catch (e) {
       if (!mounted) return;
 
@@ -77,25 +104,35 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: expenseAppBar(
-        title: const Text('New expense'),
-        actions: [
-          SaveTextButton(
-            onPressed: () {
-              if (!_isSaving) {
-                _formKey.currentState?.submit();
-              }
-            },
+    return PopScope(
+      canPop: !_isSaving,
+      child: Scaffold(
+        appBar: expenseAppBar(
+          title: Text(
+            widget.receiptId == null ? 'New expense' : 'Enter receipt manually',
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: ExpenseForm(
-          key: _formKey,
-          showTodayLabel: true,
-          isSubmitting: _isSaving,
-          onSubmit: _saveExpense,
+          actions: [
+            SaveTextButton(
+              onPressed: () {
+                if (!_isSaving) {
+                  _formKey.currentState?.submit();
+                }
+              },
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: ExpenseForm(
+            key: _formKey,
+            initialMerchant: widget.initialMerchant,
+            calculateAmountFromItems: widget.receiptId == null,
+            requiresPricedItems: widget.receiptId != null,
+            showRecurringFrequency: true,
+            createScheduleOnly: widget.receiptId == null,
+            showTodayLabel: true,
+            isSubmitting: _isSaving,
+            onSubmit: _saveExpense,
+          ),
         ),
       ),
     );

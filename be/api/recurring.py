@@ -72,6 +72,7 @@ def generate_due_expenses(today=None):
                         user=recurring.user,
                         merchant=recurring.name,
                         amount=recurring.amount,
+                        currency=recurring.currency,
                         date=due_date,
                         category=recurring.category,
                         recurring=True,

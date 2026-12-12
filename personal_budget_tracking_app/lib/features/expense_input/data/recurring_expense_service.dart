@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../../../../core/services/auth_service.dart';
+import '../../../core/services/auth_service.dart';
 import '../models/recurring_expense_model.dart';
 
 class RecurringExpenseService {
@@ -74,6 +74,16 @@ class RecurringExpenseService {
         .toList();
   }
 
+  Future<RecurringExpenseRecord> getSchedule(int id) async {
+    final response = await http.get(
+      _endpoint('$id/'),
+      headers: await _headers(),
+    );
+    return RecurringExpenseRecord.fromJson(
+      Map<String, dynamic>.from(_decode(response)),
+    );
+  }
+
   Future<RecurringExpenseRecord> create(RecurringExpenseRecord record) async {
     final response = await http.post(
       _endpoint(),
@@ -86,15 +96,33 @@ class RecurringExpenseService {
     );
   }
 
-  Future<RecurringExpenseRecord> update(RecurringExpenseRecord record) async {
+  Future<RecurringExpenseRecord> update(
+    RecurringExpenseRecord record, {
+    bool keepCurrentCategory = false,
+  }) async {
     if (record.id == null) {
       throw Exception('Recurring expense ID is missing.');
     }
 
+    final payload = record.toJson();
+    if (keepCurrentCategory) payload.remove('category');
+    return _update(record.id!, payload);
+  }
+
+  Future<RecurringExpenseRecord> setActive(int id, bool isActive) =>
+      _update(id, {'is_active': isActive});
+
+  Future<RecurringExpenseRecord> setCategory(int id, String category) =>
+      _update(id, {'category': category});
+
+  Future<RecurringExpenseRecord> _update(
+    int id,
+    Map<String, dynamic> payload,
+  ) async {
     final response = await http.patch(
-      _endpoint('${record.id}/'),
+      _endpoint('$id/'),
       headers: await _headers(),
-      body: jsonEncode(record.toJson()),
+      body: jsonEncode(payload),
     );
 
     return RecurringExpenseRecord.fromJson(

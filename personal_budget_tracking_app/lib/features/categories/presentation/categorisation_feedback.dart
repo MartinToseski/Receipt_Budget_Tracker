@@ -51,7 +51,7 @@ class CategorisationFeedback {
           messenger,
           category: found.category,
           detail:
-              '${found.merchant} · ${formatEuro(found.amount)} sorted automatically',
+              '${found.merchant} · ${formatExpenseAmount(found.amount, found.currency)} sorted automatically',
           onChange: navigator == null
               ? null
               : () => _choose(messenger, navigator, found, onChange),
@@ -89,7 +89,8 @@ class CategorisationFeedback {
     final picked = await showCategoryPicker(
       overlayContext,
       current: _hasCategory(expense.category) ? expense.category : null,
-      subtitle: '${expense.merchant} · ${formatEuro(expense.amount)}',
+      subtitle:
+          '${expense.merchant} · ${formatExpenseAmount(expense.amount, expense.currency)}',
     );
     final category = picked == null ? null : CategoryStore.byName(picked);
     if (category == null || expense.id == null) return;

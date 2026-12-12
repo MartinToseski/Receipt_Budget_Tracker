@@ -17,6 +17,7 @@ class Expense(models.Model):
     )
     merchant = models.CharField(max_length=255)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, default="EUR")
     date = models.DateField()
     category = models.CharField(max_length=100, blank=True, default="")
     recurring = models.BooleanField(default=False)
@@ -89,7 +90,7 @@ class Receipt(models.Model):
     )
     expense = models.OneToOneField(
         Expense,
-        on_delete=models.SET_NULL,
+        on_delete=models.CASCADE,
         null=True,
         blank=True,
         related_name="receipt",
@@ -127,6 +128,7 @@ class RecurringExpense(models.Model):
     )
     name = models.CharField(max_length=255)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, default="EUR")
     category = models.CharField(max_length=100, blank=True, default="")
     start_date = models.DateField()
     frequency = models.CharField(

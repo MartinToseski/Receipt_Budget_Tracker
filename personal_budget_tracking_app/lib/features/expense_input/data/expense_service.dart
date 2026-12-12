@@ -5,6 +5,13 @@ import 'package:http/http.dart' as http;
 import '../../../core/services/auth_service.dart';
 import '../models/expense_model.dart';
 
+class ExpenseNotFoundException implements Exception {
+  const ExpenseNotFoundException();
+
+  @override
+  String toString() => 'Expense not found.';
+}
+
 class ExpenseService {
   ExpenseService({AuthService? authService})
     : _authService = authService ?? const AuthService();
@@ -30,14 +37,8 @@ class ExpenseService {
   }
 
   dynamic _decode(http.Response response) {
-    if (response.statusCode == 204 || response.body.isEmpty) {
+    if (response.statusCode == 204) {
       return null;
-    }
-
-    final data = jsonDecode(response.body);
-
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return data;
     }
 
     if (response.statusCode == 401) {
@@ -49,7 +50,17 @@ class ExpenseService {
     }
 
     if (response.statusCode == 404) {
-      throw Exception('Expense not found.');
+      throw const ExpenseNotFoundException();
+    }
+
+    final dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return data;
     }
 
     throw Exception(_errorMessage(data));
@@ -77,11 +88,15 @@ class ExpenseService {
   Future<List<ExpenseRecord>> getExpenses({
     String? dateFrom,
     String? dateTo,
+    String? category,
+    bool uncategorised = false,
   }) async {
     final params = <String, String>{};
 
     if (dateFrom != null) params['date_from'] = dateFrom;
     if (dateTo != null) params['date_to'] = dateTo;
+    if (category != null) params['category'] = category;
+    if (uncategorised) params['uncategorised'] = 'true';
 
     final uri = _endpoint('')
         .replace(queryParameters: params.isEmpty ? null : params);

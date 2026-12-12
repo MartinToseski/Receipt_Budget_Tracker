@@ -1,9 +1,10 @@
 import 'dart:convert';
+
 import 'package:image_picker/image_picker.dart';
 
 import 'package:http/http.dart' as http;
 
-import '../../../../core/services/auth_service.dart';
+import '../../../core/services/auth_service.dart';
 
 class ReceiptService {
   ReceiptService({AuthService? authService})
@@ -53,16 +54,17 @@ class ReceiptService {
       throw Exception(data['error'].toString());
     }
 
+    if (data is Map && data['image'] is List) {
+      throw Exception((data['image'] as List).join(' '));
+    }
+
     throw Exception('Request failed ($statusCode): $data');
   }
 
-  static Future<Map<String, dynamic>> uploadImage(XFile file) async {
-    final token = await AuthService().getToken();
+  Future<Map<String, dynamic>> uploadImage(XFile file) async {
+    final token = await _token();
 
-    final request = http.MultipartRequest(
-      'POST',
-      Uri.parse('${AuthService.baseUrl}/api/receipts/upload/'),
-    );
+    final request = http.MultipartRequest('POST', _endpoint('upload/'));
 
     request.headers.addAll({
       'Authorization': 'Token $token',
@@ -72,27 +74,38 @@ class ReceiptService {
     final bytes = await file.readAsBytes();
 
     request.files.add(
-      http.MultipartFile.fromBytes(
-        'image',
-        bytes,
-        filename: file.name,
-      ),
+      http.MultipartFile.fromBytes('image', bytes, filename: file.name),
     );
 
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
-
-    final decoded = jsonDecode(response.body);
-
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(
-        decoded is Map
-            ? decoded['detail'] ?? decoded['error'] ?? response.body
-            : response.body,
-      );
+    final client = http.Client();
+    final http.Response response;
+    try {
+      response = await http.Response.fromStream(await client.send(request));
+    } finally {
+      client.close();
     }
 
-    return Map<String, dynamic>.from(decoded);
+    return Map<String, dynamic>.from(
+      _decode(response.body, response.statusCode) as Map,
+    );
+  }
+
+  Future<Map<String, dynamic>> retryDraft(int receiptId) async {
+    final response = await http.post(
+      _endpoint('$receiptId/'),
+      headers: {'Authorization': 'Token ${await _token()}'},
+    );
+    return Map<String, dynamic>.from(
+      _decode(response.body, response.statusCode) as Map,
+    );
+  }
+
+  Future<void> discardDraft(int receiptId) async {
+    final response = await http.delete(
+      _endpoint('$receiptId/'),
+      headers: {'Authorization': 'Token ${await _token()}'},
+    );
+    if (response.statusCode != 404) _decode(response.body, response.statusCode);
   }
 
   Future<Map<String, dynamic>> saveReceipt({
@@ -100,7 +113,10 @@ class ReceiptService {
     required String merchant,
     required String date,
     required double amount,
+    required String currency,
     String category = '',
+    bool recurring = false,
+    String? frequency,
     required List<Map<String, dynamic>> items,
   }) async {
     final response = await http.post(
@@ -114,7 +130,10 @@ class ReceiptService {
         'merchant': merchant,
         'date': date,
         'amount': amount.toStringAsFixed(2),
+        'currency': currency,
         'category': category,
+        'recurring': recurring,
+        'frequency': ?frequency,
         'items': items,
       }),
     );

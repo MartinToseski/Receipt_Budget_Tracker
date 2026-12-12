@@ -8,7 +8,7 @@ from .views import (
     CurrentUserView,
     ExpenseViewSet,
 )
-from .receipt_views import ReceiptUploadView, ReceiptSaveView
+from .receipt_views import ReceiptDraftView, ReceiptUploadView, ReceiptSaveView
 from .recurring_views import RecurringExpenseViewSet
 from .insights import (
     MonthlyReportViewSet,
@@ -59,6 +59,11 @@ urlpatterns = [
         "receipts/upload/",
         ReceiptUploadView.as_view(),
         name="receipt-upload",
+    ),
+    path(
+        "receipts/<int:receipt_id>/",
+        ReceiptDraftView.as_view(),
+        name="receipt-draft",
     ),
     path(
         "receipts/<int:receipt_id>/save/",

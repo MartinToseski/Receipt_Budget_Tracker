@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../categories/category_store.dart';
 import '../../../categories/presentation/pages/categories_page.dart';
+import '../../models/expense_model.dart';
 
 /// Shared colours, helpers and small widgets used by the expense pages.
 /// Text inputs and buttons come from core/widgets (AppTextField, AppButton);
@@ -34,143 +35,93 @@ const appFieldLabelStyle = TextStyle(
 
 /// One line on a receipt / one item inside an expense.
 class ReceiptLineItem {
-  final String name;
-  final String detail; // e.g. "2 × €1.19" or "0.82 kg × €8.99"
-  final double amount;
+  final int? id;
+  final String productName;
+  final double quantity;
+  final double? unitPrice;
+  final double? totalPrice;
   final String? category;
 
-  /// true for an aggregated row such as "Other items · 6 items".
+  // Retained for older demo and manually entered items.
+  final String detail;
   final bool isSummary;
 
   const ReceiptLineItem({
-    required this.name,
-    required this.detail,
-    required this.amount,
+    this.id,
+    String? productName,
+    String? name,
+    this.quantity = 1,
+    this.unitPrice,
+    double? totalPrice,
+    double? amount,
     this.category,
+    this.detail = '',
     this.isSummary = false,
-  });
+  }) : productName = productName ?? name ?? '',
+       totalPrice = totalPrice ?? amount;
+
+  factory ReceiptLineItem.fromRecord(ExpenseItemRecord item) => ReceiptLineItem(
+    id: item.id,
+    productName: item.productName,
+    quantity: item.quantity,
+    unitPrice: item.unitPrice,
+    totalPrice: item.totalPrice,
+    category: item.category.isEmpty ? null : item.category,
+    detail: item.detail,
+    isSummary: item.isSummary,
+  );
+
+  ExpenseItemRecord toRecord() => ExpenseItemRecord(
+    id: id,
+    productName: productName,
+    quantity: quantity,
+    unitPrice: unitPrice,
+    totalPrice: totalPrice,
+    category: category ?? '',
+  );
+
+  // Compatibility getters for pages that have not yet been migrated.
+  String get name => productName;
+  double get amount => totalPrice ?? 0;
+
+  String displayDetail(String currency) {
+    if (unitPrice == null) {
+      return detail.isNotEmpty ? detail : 'Quantity: $quantity';
+    }
+
+    return '$quantity × ${formatExpenseAmount(unitPrice!, currency)}';
+  }
 }
-
-/// Extra demo details for the sample expenses on the list page, so the
-/// details and edit pages show items without changing expense_list_page.dart.
-class DemoExpenseExtras {
-  final String time;
-  final String location;
-  final String source;
-  final List<ReceiptLineItem> items;
-
-  const DemoExpenseExtras({
-    required this.time,
-    required this.location,
-    required this.source,
-    required this.items,
-  });
-}
-
-const demoExpenseExtras = <String, DemoExpenseExtras>{
-  'Maxima': DemoExpenseExtras(
-    time: '12:41',
-    location: 'Savanorių pr.',
-    source: 'Scanned receipt',
-    items: [
-      ReceiptLineItem(
-        name: 'Milk 2.5% 1 L',
-        detail: '2 × €1.19',
-        amount: 2.38,
-        category: 'Groceries',
-      ),
-      ReceiptLineItem(
-        name: 'Chicken fillet',
-        detail: '0.82 kg × €8.99',
-        amount: 7.37,
-        category: 'Groceries',
-      ),
-      ReceiptLineItem(
-        name: 'Dish soap',
-        detail: '1 × €2.49',
-        amount: 2.49,
-        category: 'Housing',
-      ),
-      ReceiptLineItem(
-        name: 'Other items',
-        detail: '6 items',
-        amount: 21.93,
-        isSummary: true,
-      ),
-    ],
-  ),
-  'Caffeine': DemoExpenseExtras(
-    time: '08:15',
-    location: 'Laisvės al.',
-    source: 'Added manually',
-    items: [
-      ReceiptLineItem(name: 'Flat white', detail: '1 × €3.90', amount: 3.90),
-    ],
-  ),
-  'Bolt': DemoExpenseExtras(
-    time: '18:20',
-    location: 'Kaunas',
-    source: 'Added manually',
-    items: [
-      ReceiptLineItem(
-        name: 'Ride',
-        detail: '4.2 km',
-        amount: 6.40,
-        category: 'Transport',
-      ),
-    ],
-  ),
-  'Spotify': DemoExpenseExtras(
-    time: '09:00',
-    location: 'Online',
-    source: 'Recurring expense',
-    items: [
-      ReceiptLineItem(
-        name: 'Premium Individual',
-        detail: '1 month',
-        amount: 10.99,
-        category: 'Subscriptions',
-      ),
-    ],
-  ),
-  'Lidl': DemoExpenseExtras(
-    time: '17:05',
-    location: 'Pramonės pr.',
-    source: 'Scanned receipt',
-    items: [
-      ReceiptLineItem(
-        name: 'Pasta',
-        detail: '2 × €1.49',
-        amount: 2.98,
-        category: 'Groceries',
-      ),
-      ReceiptLineItem(
-        name: 'Tomatoes',
-        detail: '0.95 kg × €2.99',
-        amount: 2.84,
-        category: 'Groceries',
-      ),
-      ReceiptLineItem(
-        name: 'Laundry detergent',
-        detail: '1 × €8.99',
-        amount: 8.99,
-        category: 'Housing',
-      ),
-      ReceiptLineItem(
-        name: 'Other items',
-        detail: '4 items',
-        amount: 6.72,
-        isSummary: true,
-      ),
-    ],
-  ),
-};
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 String formatEuro(double amount) => '€${amount.toStringAsFixed(2)}';
+
+String formatExpenseAmount(double amount, String currency) => currency == 'EUR'
+    ? formatEuro(amount)
+    : '$currency ${amount.toStringAsFixed(2)}';
+
+double? calculateLineTotal(double? quantity, double? unitPrice) {
+  if (quantity == null || unitPrice == null || quantity <= 0 || unitPrice < 0) {
+    return null;
+  }
+  final quantityThousandths = quantity * 1000;
+  final priceTenThousandths = unitPrice * 10000;
+  if (!quantityThousandths.isFinite || !priceTenThousandths.isFinite) {
+    return null;
+  }
+
+  // Match the API's decimal precision and round each line to cents, half up.
+  final product =
+      BigInt.from(quantityThousandths.round()) *
+      BigInt.from(priceTenThousandths.round());
+  final cents = (product + BigInt.from(50000)) ~/ BigInt.from(100000);
+  return cents.toDouble() / 100;
+}
+
+bool isCurrencyCode(String value) => RegExp(r'^[A-Za-z]{3}$').hasMatch(value);
 
 const _months = [
   'Jan',
@@ -230,12 +181,48 @@ void closeWithDemoMessage(BuildContext context, String message) {
 }
 
 Future<DateTime?> pickExpenseDate(BuildContext context, DateTime initial) {
-  final now = DateTime.now();
+  final now = DateUtils.dateOnly(DateTime.now());
+  final oldest = DateTime(now.year - 2);
   return showDatePicker(
     context: context,
     initialDate: initial,
-    firstDate: DateTime(now.year - 2),
-    lastDate: now,
+    firstDate: initial.isBefore(oldest) ? initial : oldest,
+    lastDate: initial.isAfter(now) ? initial : now,
+  );
+}
+
+Future<DateTime?> pickRecurringDueDate(BuildContext context, DateTime initial) {
+  final today = DateUtils.dateOnly(DateTime.now());
+  return showDatePicker(
+    context: context,
+    initialDate: initial,
+    firstDate: initial.isBefore(today) ? initial : today,
+    lastDate: initial.year >= 2100 ? initial : DateTime(2100),
+  );
+}
+
+class RecurringFrequencyField extends StatelessWidget {
+  const RecurringFrequencyField({
+    super.key,
+    required this.frequency,
+    required this.onChanged,
+  });
+
+  final String frequency;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    initialValue: frequency,
+    decoration: const InputDecoration(labelText: 'Frequency'),
+    items: const [
+      DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
+      DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
+      DropdownMenuItem(value: 'yearly', child: Text('Yearly')),
+    ],
+    onChanged: (value) {
+      if (value != null) onChanged(value);
+    },
   );
 }
 
@@ -733,7 +720,7 @@ class AppPickerField extends StatelessWidget {
   }
 }
 
-/// Section label ("Items (optional)") styled like the AppTextField labels.
+/// Section label styled like the AppTextField labels.
 class FieldLabel extends StatelessWidget {
   const FieldLabel(this.text, {super.key, this.trailing});
 
@@ -747,7 +734,7 @@ class FieldLabel extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(text, style: appFieldLabelStyle)),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );
@@ -829,7 +816,7 @@ class AddItemButton extends StatelessWidget {
   }
 }
 
-/// Big centred "€0.00" amount input.
+/// Prominent expense amount input.
 class AmountInput extends StatelessWidget {
   const AmountInput({super.key, required this.controller, this.enabled = true});
 
@@ -869,7 +856,6 @@ class AmountInput extends StatelessWidget {
               decoration: const InputDecoration(
                 hintText: '0.00',
                 border: InputBorder.none,
-                prefixText: '€ ',
               ),
             ),
           ],
@@ -883,77 +869,83 @@ class EditableItemTile extends StatelessWidget {
   const EditableItemTile({
     super.key,
     required this.item,
+    required this.currency,
+    this.showTotal = true,
     this.onEdit,
     this.onRemove,
   });
 
   final ReceiptLineItem item;
+  final String currency;
+  final bool showTotal;
   final VoidCallback? onEdit;
   final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: ExpenseColors.border),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: onEdit,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: ExpenseColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onEdit,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.name,
+                        style: const TextStyle(
+                          color: ExpenseColors.dark,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.displayDetail(currency),
+                        style: const TextStyle(
+                          color: ExpenseColors.muted,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (showTotal)
                   Text(
-                    item.name,
+                    item.totalPrice == null
+                        ? '—'
+                        : formatExpenseAmount(item.totalPrice!, currency),
                     style: const TextStyle(
                       color: ExpenseColors.dark,
                       fontSize: 13,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    item.detail,
-                    style: const TextStyle(
-                      color: ExpenseColors.muted,
-                      fontSize: 11,
-                    ),
+                IconButton(
+                  onPressed: onRemove,
+                  tooltip: 'Remove item',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    Icons.close,
+                    size: 18,
+                    color: ExpenseColors.muted,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          Text(
-            formatEuro(item.amount),
-            style: const TextStyle(
-              color: ExpenseColors.dark,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          IconButton(
-            onPressed: onEdit,
-            tooltip: 'Edit item',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(
-              Icons.edit_outlined,
-              size: 18,
-              color: ExpenseColors.green,
-            ),
-          ),
-          IconButton(
-            onPressed: onRemove,
-            tooltip: 'Remove item',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close, size: 18, color: ExpenseColors.muted),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -964,10 +956,12 @@ class RecurringToggleCard extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    this.description = 'Repeat monthly from this date',
   });
 
   final bool value;
   final ValueChanged<bool> onChanged;
+  final String description;
 
   @override
   Widget build(BuildContext context) {
@@ -982,11 +976,11 @@ class RecurringToggleCard extends StatelessWidget {
         children: [
           const Icon(Icons.repeat, color: ExpenseColors.green, size: 20),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                const Text(
                   'Recurring expense',
                   style: TextStyle(
                     color: ExpenseColors.dark,
@@ -994,10 +988,13 @@ class RecurringToggleCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Repeat monthly from this date',
-                  style: TextStyle(color: ExpenseColors.muted, fontSize: 11),
+                  description,
+                  style: const TextStyle(
+                    color: ExpenseColors.muted,
+                    fontSize: 11,
+                  ),
                 ),
               ],
             ),

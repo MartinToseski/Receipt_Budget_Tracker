@@ -8,17 +8,21 @@ class ExpenseFormData {
   const ExpenseFormData({
     required this.merchant,
     required this.amount,
+    required this.currency,
     required this.date,
     required this.category,
     required this.recurring,
+    required this.frequency,
     required this.items,
   });
 
   final String merchant;
   final double amount;
+  final String currency;
   final DateTime date;
   final String category;
   final bool recurring;
+  final String frequency;
   final List<ReceiptLineItem> items;
 }
 
@@ -27,23 +31,37 @@ class ExpenseForm extends StatefulWidget {
   const ExpenseForm({
     super.key,
     this.initialAmount,
+    this.initialCurrency = 'EUR',
     this.initialMerchant,
     this.initialDate,
     this.initialCategory,
     this.initialItems,
     this.showTodayLabel = false,
     this.initialRecurring = false,
+    this.initialFrequency = 'monthly',
+    this.canChangeRecurring = true,
+    this.calculateAmountFromItems = false,
+    this.requiresPricedItems = false,
+    this.showRecurringFrequency = false,
+    this.createScheduleOnly = false,
     required this.onSubmit,
     this.isSubmitting = false,
   });
 
   final double? initialAmount;
+  final String initialCurrency;
   final String? initialMerchant;
   final DateTime? initialDate;
   final String? initialCategory;
   final List<ReceiptLineItem>? initialItems;
   final bool showTodayLabel;
   final bool initialRecurring;
+  final String initialFrequency;
+  final bool canChangeRecurring;
+  final bool calculateAmountFromItems;
+  final bool requiresPricedItems;
+  final bool showRecurringFrequency;
+  final bool createScheduleOnly;
 
   final ValueChanged<ExpenseFormData> onSubmit;
   final bool isSubmitting;
@@ -57,8 +75,12 @@ class ExpenseFormState extends State<ExpenseForm> {
 
   late final TextEditingController _merchantController;
   late final TextEditingController _amountController;
+  final _scheduleAmountController = TextEditingController();
+  late final TextEditingController _currencyController;
 
   late DateTime _date;
+  DateTime _firstDueDate = DateUtils.dateOnly(DateTime.now());
+  late String _frequency;
   String? _category;
   late List<ReceiptLineItem> _items;
   late bool _recurring;
@@ -66,13 +88,31 @@ class ExpenseFormState extends State<ExpenseForm> {
   bool _addingItem = false;
   int? _editingItemIndex;
 
-  double get _itemsTotal =>
-      _items.fold<double>(0, (total, item) => total + item.amount);
+  double? _lineTotal(ReceiptLineItem item) =>
+      item.totalPrice ?? calculateLineTotal(item.quantity, item.unitPrice);
+
+  double get _itemsTotal => _items.fold<double>(
+    0,
+    (total, item) =>
+        total +
+        (widget.requiresPricedItems ? _lineTotal(item) ?? 0 : item.amount),
+  );
+
+  bool get _createsSchedule => widget.createScheduleOnly && _recurring;
+
+  TextEditingController get _activeAmountController =>
+      _createsSchedule ? _scheduleAmountController : _amountController;
+
+  bool get _usesItemTotal =>
+      !_createsSchedule &&
+      (widget.requiresPricedItems ||
+          (widget.calculateAmountFromItems && _items.isNotEmpty));
+  String get _currency => _currencyController.text.trim().toUpperCase();
 
   void _syncAmountWithItems() {
-    // An empty item list means the amount is manually editable again.
-    // Reset it to zero rather than retaining the previous item total.
-    _amountController.text = _itemsTotal.toStringAsFixed(2);
+    if (widget.calculateAmountFromItems || widget.requiresPricedItems) {
+      _amountController.text = _itemsTotal.toStringAsFixed(2);
+    }
   }
 
   @override
@@ -86,31 +126,54 @@ class ExpenseFormState extends State<ExpenseForm> {
     _amountController = TextEditingController(
       text: widget.initialAmount?.toStringAsFixed(2) ?? '',
     );
+    _currencyController = TextEditingController(text: widget.initialCurrency)
+      ..addListener(_refreshCurrency);
 
     _date = widget.initialDate ?? DateTime.now();
     _category = widget.initialCategory;
     _items = List<ReceiptLineItem>.from(widget.initialItems ?? []);
     _recurring = widget.initialRecurring;
-
-    // Preserve the supplied manual amount when there are no items.
-    if (_items.isNotEmpty) {
-      _syncAmountWithItems();
+    _frequency = widget.initialFrequency;
+    if (_createsSchedule) {
+      _firstDueDate = DateUtils.dateOnly(_date);
+      _scheduleAmountController.text = _amountController.text;
     }
+    if (widget.requiresPricedItems) _syncAmountWithItems();
+  }
+
+  void _refreshCurrency() => setState(() {});
+
+  void _toggleRecurring(bool value) {
+    if (value &&
+        widget.createScheduleOnly &&
+        _scheduleAmountController.text.isEmpty) {
+      _scheduleAmountController.text = _amountController.text;
+    }
+    setState(() => _recurring = value);
   }
 
   @override
   void dispose() {
     _merchantController.dispose();
     _amountController.dispose();
+    _scheduleAmountController.dispose();
+    _currencyController.dispose();
     super.dispose();
   }
 
   Future<void> _pickDate() async {
-    final picked = await pickExpenseDate(context, _date);
+    final createsSchedule = _createsSchedule;
+    final picked = createsSchedule
+        ? await pickRecurringDueDate(context, _firstDueDate)
+        : await pickExpenseDate(context, _date);
 
     if (picked != null && mounted) {
       setState(() {
-        _date = picked;
+        if (createsSchedule) {
+          _firstDueDate = picked;
+        } else {
+          _date = picked;
+        }
       });
     }
   }
@@ -153,20 +216,37 @@ class ExpenseFormState extends State<ExpenseForm> {
   void submit() {
     if (widget.isSubmitting) return;
 
+    if (!_createsSchedule && (_addingItem || _editingItemIndex != null)) {
+      showDemoSnackBar(context, 'Save or cancel the open item first.');
+      return;
+    }
+
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
     final merchant = _merchantController.text.trim();
 
-    final amount = _items.isNotEmpty
+    if (widget.requiresPricedItems &&
+        _items.any((item) => _lineTotal(item) == null)) {
+      showDemoSnackBar(context, 'Enter a total for every receipt item.');
+      return;
+    }
+
+    final amount = _usesItemTotal
         ? _itemsTotal
-        : double.tryParse(_amountController.text.trim().replaceAll(',', '.'));
+        : double.tryParse(
+            _activeAmountController.text.trim().replaceAll(',', '.'),
+          );
 
     if (amount == null || !amount.isFinite || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Enter a valid expense amount greater than zero.'),
+        SnackBar(
+          content: Text(
+            widget.requiresPricedItems
+                ? 'Add receipt items with a total greater than zero.'
+                : 'Enter a valid expense amount greater than zero.',
+          ),
         ),
       );
       return;
@@ -176,10 +256,12 @@ class ExpenseFormState extends State<ExpenseForm> {
       ExpenseFormData(
         merchant: merchant,
         amount: amount,
-        date: _date,
+        currency: _currency,
+        date: _createsSchedule ? _firstDueDate : _date,
         category: _category ?? '',
         recurring: _recurring,
-        items: List<ReceiptLineItem>.from(_items),
+        frequency: _frequency,
+        items: _createsSchedule ? const [] : List<ReceiptLineItem>.from(_items),
       ),
     );
   }
@@ -200,20 +282,31 @@ class ExpenseFormState extends State<ExpenseForm> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     AmountInput(
-                      controller: _amountController,
-                      enabled: _items.isEmpty,
+                      controller: _activeAmountController,
+                      enabled: !_usesItemTotal,
+                    ),
+
+                    AppTextField(
+                      label: 'Currency',
+                      hint: 'EUR',
+                      controller: _currencyController,
+                      validator: (_) => isCurrencyCode(_currency)
+                          ? null
+                          : 'Enter a three-letter currency code',
                     ),
 
                     const SizedBox(height: 26),
 
                     AppTextField(
-                      label: 'Merchant',
+                      label: _createsSchedule ? 'Name' : 'Merchant',
                       hint: 'e.g. Rimi, Bolt, Netflix',
                       prefixIcon: Icons.storefront_outlined,
                       controller: _merchantController,
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) {
-                          return 'Enter a merchant name';
+                          return _createsSchedule
+                              ? 'Enter a name'
+                              : 'Enter a merchant name';
                         }
                         return null;
                       },
@@ -222,9 +315,11 @@ class ExpenseFormState extends State<ExpenseForm> {
                     const SizedBox(height: 18),
 
                     AppPickerField(
-                      label: 'Date',
+                      label: _createsSchedule ? 'First due date' : 'Date',
                       prefixIcon: Icons.calendar_today_outlined,
-                      value: widget.showTodayLabel
+                      value: _createsSchedule
+                          ? formatDateWithToday(_firstDueDate)
+                          : widget.showTodayLabel
                           ? formatDateWithToday(_date)
                           : formatDate(_date),
                       onTap: _pickDate,
@@ -235,7 +330,9 @@ class ExpenseFormState extends State<ExpenseForm> {
                     AppPickerField(
                       label: 'Category',
                       prefixIcon: Icons.sell_outlined,
-                      hint: 'Assigned automatically',
+                      hint: _createsSchedule
+                          ? 'Select category'
+                          : 'Assigned automatically',
                       onTap: _pickCategory,
                       child: _category == null
                           ? null
@@ -247,68 +344,83 @@ class ExpenseFormState extends State<ExpenseForm> {
 
                     const SizedBox(height: 18),
 
-                    FieldLabel(
-                      'Items (optional)',
-                      trailing: _addingItem || _editingItemIndex != null
-                          ? null
-                          : AddItemButton(
-                              onPressed: () {
-                                setState(() {
-                                  _editingItemIndex = null;
-                                  _addingItem = true;
-                                });
-                              },
-                            ),
-                    ),
-
-                    if (_addingItem)
-                      _ItemInputCard(
-                        onSave: _addItem,
-                        onCancel: () {
-                          setState(() {
-                            _addingItem = false;
-                          });
-                        },
+                    if (widget.canChangeRecurring)
+                      RecurringToggleCard(
+                        value: _recurring,
+                        description: widget.showRecurringFrequency
+                            ? 'Set how often this expense repeats'
+                            : 'Repeat monthly from this date',
+                        onChanged: _toggleRecurring,
+                      ),
+                    if (_recurring && widget.showRecurringFrequency) ...[
+                      const SizedBox(height: 12),
+                      RecurringFrequencyField(
+                        frequency: _frequency,
+                        onChanged: (value) =>
+                            setState(() => _frequency = value),
+                      ),
+                    ],
+                    if (!_createsSchedule) ...[
+                      const SizedBox(height: 18),
+                      FieldLabel(
+                        widget.requiresPricedItems ? 'Receipt items' : 'Items',
+                        trailing: _addingItem || _editingItemIndex != null
+                            ? null
+                            : AddItemButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _editingItemIndex = null;
+                                    _addingItem = true;
+                                  });
+                                },
+                              ),
                       ),
 
-                    if (_editingItemIndex != null)
-                      _ItemInputCard(
-                        key: ValueKey('edit-$_editingItemIndex'),
-                        initialItem: _items[_editingItemIndex!],
-                        onSave: (item) => _updateItem(_editingItemIndex!, item),
-                        onCancel: () {
-                          setState(() {
-                            _editingItemIndex = null;
-                          });
-                        },
-                      ),
+                      if (_addingItem)
+                        _ItemInputCard(
+                          showLineTotal: widget.requiresPricedItems,
+                          currency: _currency,
+                          onSave: _addItem,
+                          onCancel: () {
+                            setState(() {
+                              _addingItem = false;
+                            });
+                          },
+                        ),
 
-                    ..._items.asMap().entries.map((entry) {
-                      final index = entry.key;
-                      final item = entry.value;
+                      if (_editingItemIndex != null)
+                        _ItemInputCard(
+                          showLineTotal: widget.requiresPricedItems,
+                          key: ValueKey('edit-$_editingItemIndex'),
+                          currency: _currency,
+                          initialItem: _items[_editingItemIndex!],
+                          onSave: (item) =>
+                              _updateItem(_editingItemIndex!, item),
+                          onCancel: () {
+                            setState(() {
+                              _editingItemIndex = null;
+                            });
+                          },
+                        ),
 
-                      return EditableItemTile(
-                        item: item,
-                        onEdit: () {
-                          setState(() {
-                            _addingItem = false;
-                            _editingItemIndex = index;
-                          });
-                        },
-                        onRemove: () => _removeItem(index),
-                      );
-                    }),
+                      ..._items.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final item = entry.value;
 
-                    const SizedBox(height: 8),
-
-                    RecurringToggleCard(
-                      value: _recurring,
-                      onChanged: (value) {
-                        setState(() {
-                          _recurring = value;
-                        });
-                      },
-                    ),
+                        return EditableItemTile(
+                          showTotal: widget.requiresPricedItems,
+                          item: item,
+                          currency: _currency,
+                          onEdit: () {
+                            setState(() {
+                              _addingItem = false;
+                              _editingItemIndex = index;
+                            });
+                          },
+                          onRemove: () => _removeItem(index),
+                        );
+                      }),
+                    ],
                   ],
                 ),
               ),
@@ -324,14 +436,18 @@ class ExpenseFormState extends State<ExpenseForm> {
 class _ItemInputCard extends StatefulWidget {
   const _ItemInputCard({
     super.key,
+    required this.currency,
     required this.onSave,
     required this.onCancel,
+    required this.showLineTotal,
     this.initialItem,
   });
 
   final ValueChanged<ReceiptLineItem> onSave;
   final VoidCallback onCancel;
+  final bool showLineTotal;
   final ReceiptLineItem? initialItem;
+  final String currency;
 
   @override
   State<_ItemInputCard> createState() => _ItemInputCardState();
@@ -341,27 +457,39 @@ class _ItemInputCardState extends State<_ItemInputCard> {
   late final TextEditingController _nameController;
   late final TextEditingController _quantityController;
   late final TextEditingController _priceController;
-  late final String _quantityUnit;
+  late final TextEditingController _lineTotalController;
 
   @override
   void initState() {
     super.initState();
 
     final item = widget.initialItem;
-    final match = item == null
-        ? null
-        : RegExp(r'^([\d.,]+)\s*([a-zA-Z]+)?\s*[×x]\s*€?\s*([\d.,]+)$')
-              .firstMatch(item.detail.trim());
+    final match = item != null && item.unitPrice == null && item.quantity == 1
+        ? RegExp(r'^([\d.,]+)\s*([a-zA-Z]+)?\s*[×x]\s*€?\s*([\d.,]+)$')
+              .firstMatch(item.detail.trim())
+        : null;
 
-    _quantityUnit = match?.group(2) ?? '';
     _nameController = TextEditingController(text: item?.name ?? '');
     _quantityController = TextEditingController(
-      text: match?.group(1)?.replaceAll(',', '.') ?? '1',
+      text:
+          match?.group(1)?.replaceAll(',', '.') ??
+          item?.quantity.toString() ??
+          '1',
     );
     _priceController = TextEditingController(
       text:
+          item?.unitPrice?.toString() ??
           match?.group(3)?.replaceAll(',', '.') ??
-          item?.amount.toStringAsFixed(2) ??
+          '',
+    );
+    _lineTotalController = TextEditingController(
+      text:
+          (item?.totalPrice ??
+                  calculateLineTotal(
+                    _parse(_quantityController),
+                    _parse(_priceController),
+                  ))
+              ?.toStringAsFixed(2) ??
           '',
     );
   }
@@ -371,23 +499,37 @@ class _ItemInputCardState extends State<_ItemInputCard> {
     _nameController.dispose();
     _quantityController.dispose();
     _priceController.dispose();
+    _lineTotalController.dispose();
     super.dispose();
   }
 
-  double _parse(TextEditingController controller) {
-    return double.tryParse(controller.text.trim().replaceAll(',', '.')) ?? 0;
+  double? _parse(TextEditingController controller) {
+    return double.tryParse(controller.text.trim().replaceAll(',', '.'));
+  }
+
+  void _updateLineTotal(String _) {
+    final total = calculateLineTotal(
+      _parse(_quantityController),
+      _parse(_priceController),
+    );
+    _lineTotalController.text = total?.toStringAsFixed(2) ?? '';
   }
 
   void _submit() {
     final name = _nameController.text.trim();
     final quantity = _parse(_quantityController);
     final price = _parse(_priceController);
+    final lineTotal = _parse(_lineTotalController);
 
     if (name.isEmpty ||
+        quantity == null ||
         !quantity.isFinite ||
-        !price.isFinite ||
         quantity <= 0 ||
-        price <= 0) {
+        (_priceController.text.trim().isNotEmpty &&
+            (price == null || !price.isFinite || price < 0)) ||
+        lineTotal == null ||
+        !lineTotal.isFinite ||
+        lineTotal < 0) {
       showDemoSnackBar(
         context,
         'Enter an item name, valid quantity and price.',
@@ -395,18 +537,15 @@ class _ItemInputCardState extends State<_ItemInputCard> {
       return;
     }
 
-    final quantityText = quantity == quantity.roundToDouble()
-        ? quantity.toInt().toString()
-        : quantity.toString();
-
-    final lineAmount = double.parse((quantity * price).toStringAsFixed(2));
-
+    final item = widget.initialItem;
     widget.onSave(
       ReceiptLineItem(
-        name: name,
-        detail:
-            '$quantityText${_quantityUnit.isEmpty ? '' : ' $_quantityUnit'} × ${formatEuro(price)}',
-        amount: lineAmount,
+        id: item?.id,
+        productName: name,
+        quantity: quantity,
+        unitPrice: price,
+        totalPrice: lineTotal,
+        detail: item?.detail ?? '',
         category: widget.initialItem?.category,
         isSummary: widget.initialItem?.isSummary ?? false,
       ),
@@ -444,22 +583,33 @@ class _ItemInputCardState extends State<_ItemInputCard> {
                     decimal: true,
                   ),
                   controller: _quantityController,
+                  onChanged: _updateLineTotal,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: AppTextField(
-                  label: 'Unit price',
+                  label: 'Unit price (${widget.currency})',
                   hint: '0.00',
-                  prefixIcon: Icons.euro,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
                   controller: _priceController,
+                  onChanged: _updateLineTotal,
                 ),
               ),
             ],
           ),
+
+          if (widget.showLineTotal) ...[
+            const SizedBox(height: 12),
+            AppTextField(
+              label: 'Line total (${widget.currency})',
+              hint: 'Calculated from quantity and unit price',
+              readOnly: true,
+              controller: _lineTotalController,
+            ),
+          ],
 
           const SizedBox(height: 14),
 
@@ -475,10 +625,7 @@ class _ItemInputCardState extends State<_ItemInputCard> {
               const SizedBox(width: 12),
               Expanded(
                 child: AppButton(
-                  label: widget.initialItem == null
-                      ? 'Add item'
-                      : 'Save changes',
-                  icon: widget.initialItem == null ? Icons.add : Icons.check,
+                  label: widget.initialItem == null ? 'Add item' : 'Save item',
                   onPressed: _submit,
                 ),
               ),

@@ -13,7 +13,8 @@ from .categorisation import llm_client
 from .categorisation.llm_client import LLMTimeout, LLMUnavailable
 from .categorisation.serializers import ICONS
 from .categorisation.service import STARTER_CATEGORIES, AutoCategorisationController
-from .models import Category, Expense, ExpenseItem
+from .models import Category, Expense, ExpenseItem, RecurringExpense
+from .recurring import generate_due_expenses
 
 
 def make_user(email):
@@ -52,7 +53,7 @@ class CategoryApiTestCase(APITestCase):
             date=date or this_month(), category=category,
         )
         for name in items:
-            ExpenseItem.objects.create(expense=expense, name=name, amount=Decimal("1.00"), category=category)
+            ExpenseItem.objects.create(expense=expense, product_name=name, total_price=Decimal("1.00"), category=category)
         return expense
 
 
@@ -262,7 +263,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
         self.make_category("Groceries")
         self.make_category("Transport")
         self.expense = self.make_expense("3.20", merchant="Maxima", items=["Milk", "Bread"])
-        ExpenseItem.objects.create(expense=self.expense, name="TOTAL", amount=Decimal("3.20"), is_summary=True)
+        ExpenseItem.objects.create(expense=self.expense, product_name="TOTAL", total_price=Decimal("3.20"), is_summary=True)
 
     def run_with(self, *results):
         llm = ScriptedLLM(*results)
@@ -330,11 +331,40 @@ class AutoCategorisationTests(CategoryApiTestCase):
         with self.captureOnCommitCallbacks(execute=True):
             r = self.client.post("/api/expenses/", {
                 "merchant": "Maxima", "amount": "2.00", "date": str(this_month()),
-                "items": [{"name": "Milk", "amount": "2.00"}],
+                "items": [{"product_name": "Milk", "total_price": "2.00"}],
             }, format="json")
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(r.data["category"], "")  # saved and shown at once in the default category
         self.assertEqual(Expense.objects.get(pk=r.data["id"]).category, "Groceries")
+
+    @override_settings(LLM_FAKE_ANSWER="Transport")
+    def test_schedule_is_categorised_and_occurrence_inherits_category(self):
+        today = timezone.localdate()
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post("/api/recurring-expenses/", {
+                "name": "Monthly rail pass", "amount": "30.00",
+                "start_date": today.isoformat(), "frequency": "monthly",
+            }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        schedule = RecurringExpense.objects.get(pk=response.data["id"])
+        self.assertEqual(schedule.category, "Transport")
+        self.assertFalse(schedule.occurrences.exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(generate_due_expenses(today), 1)
+        self.assertEqual(schedule.occurrences.get().expense.category, "Transport")
+
+    @override_settings(LLM_FAKE_ANSWER="Groceries")
+    def test_generated_expense_can_categorise_its_uncategorised_schedule(self):
+        today = timezone.localdate()
+        schedule = RecurringExpense.objects.create(
+            user=self.user, name="Grocery subscription", amount=Decimal("10.00"),
+            start_date=today, next_due_date=today, frequency="weekly",
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(generate_due_expenses(today), 1)
+        schedule.refresh_from_db()
+        self.assertEqual(schedule.occurrences.get().expense.category, "Groceries")
+        self.assertEqual(schedule.category, "Groceries")
 
     def test_crash_in_controller_does_not_break_the_save(self):
         with mock.patch.object(AutoCategorisationController, "run", side_effect=RuntimeError("bug")), \
