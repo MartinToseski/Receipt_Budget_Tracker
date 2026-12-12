@@ -4,6 +4,7 @@ import '../../../../core/services/auth_service.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import 'registration_page.dart';
+import 'password_reset_page.dart';
 import '../../../expense_input/presentation/pages/expense_list_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -160,6 +161,34 @@ class _LoginPageState extends State<LoginPage> {
 
                         return null;
                       },
+                    ),
+
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _isLoading
+                            ? null
+                            : () async {
+                                final completed = await Navigator.push<bool>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const ForgotPasswordPage(),
+                                  ),
+                                );
+                                if (completed == true && mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Password changed successfully. You can now log in.',
+                                      ),
+                                      backgroundColor: Color(0xFF08785C),
+                                    ),
+                                  );
+                                }
+                              },
+                        child: const Text('Forgot password?'),
+                      ),
                     ),
 
                     const SizedBox(height: 28),

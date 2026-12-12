@@ -1,17 +1,21 @@
 import secrets
 from calendar import monthrange
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth.hashers import check_password, make_password
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
+from django.template.loader import render_to_string
 from django.utils import timezone
 
-from .models import EmailVerification
+from .models import EmailVerification, PasswordResetCode
 
 
 VERIFICATION_CODE_TTL = timedelta(minutes=10)
 VERIFICATION_RESEND_COOLDOWN = timedelta(seconds=60)
+PASSWORD_RESET_CODE_TTL = timedelta(minutes=10)
+PASSWORD_RESET_RESEND_COOLDOWN = timedelta(seconds=60)
 
 
 def is_email_verified(user):
@@ -20,8 +24,58 @@ def is_email_verified(user):
     return verification is None or verification.verified_at is not None
 
 
+def verification_email_body(user, code):
+    return (
+        f"Hi {user.first_name or 'there'},\n\n"
+        "Thanks for creating your Budget Tracker account.\n\n"
+        f"Use this verification code to verify your email: {code}\n\n"
+        "This code will expire in 10 minutes. If you did not create this account, "
+        "you can safely ignore this email.\n\n"
+        "Budget Tracker\n"
+        "Personal finance made easier"
+    )
+
+
+def verification_email_html(user, code):
+    return render_to_string(
+        "api/emails/verification.html",
+        {
+            "user_name": user.first_name or "there",
+            "code": code,
+            "expiration": "10 minutes",
+        },
+    )
+
+
+def password_reset_email_body(user, code):
+    return (
+        f"Hi {user.first_name or 'there'},\n\n"
+        "We received a request to reset your Budget Tracker password.\n\n"
+        f"Use this password reset code: {code}\n\n"
+        "This code will expire in 10 minutes. If you did not request a password reset, "
+        "you can safely ignore this email.\n\n"
+        "Budget Tracker\n"
+        "Personal finance made easier"
+    )
+
+
+def password_reset_email_html(user, code):
+    return render_to_string(
+        "api/emails/password_reset.html",
+        {
+            "user_name": user.first_name or "there",
+            "code": code,
+            "expiration": "10 minutes",
+        },
+    )
+
+
+def _new_six_digit_code():
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
 def issue_verification_code(user):
-    code = f"{secrets.randbelow(1_000_000):06d}"
+    code = _new_six_digit_code()
     now = timezone.now()
     EmailVerification.objects.update_or_create(
         user=user,
@@ -32,17 +86,37 @@ def issue_verification_code(user):
             "verified_at": None,
         },
     )
-    send_mail(
+    message = EmailMultiAlternatives(
         "Verify your Budget Tracker email",
-        (
-            f"Your Budget Tracker verification code is {code}.\n\n"
-            "It expires in 10 minutes. If you did not create this account, "
-            "you can ignore this email."
-        ),
+        verification_email_body(user, code),
         settings.DEFAULT_FROM_EMAIL,
         [user.email],
-        fail_silently=False,
     )
+    message.attach_alternative(verification_email_html(user, code), "text/html")
+    message.send(fail_silently=False)
+    return code
+
+
+def issue_password_reset_code(user):
+    code = _new_six_digit_code()
+    now = timezone.now()
+    PasswordResetCode.objects.update_or_create(
+        user=user,
+        defaults={
+            "code_hash": make_password(code),
+            "expires_at": now + PASSWORD_RESET_CODE_TTL,
+            "last_sent_at": now,
+            "used_at": None,
+        },
+    )
+    message = EmailMultiAlternatives(
+        "Reset your Budget Tracker password",
+        password_reset_email_body(user, code),
+        settings.DEFAULT_FROM_EMAIL,
+        [user.email],
+    )
+    message.attach_alternative(password_reset_email_html(user, code), "text/html")
+    message.send(fail_silently=False)
     return code
 
 
@@ -68,19 +142,69 @@ def previous_month(year, month):
     return (year - 1, 12) if month == 1 else (year, month - 1)
 
 
-def report_email_body(user, report):
+def _report_analysis(user, report):
     from .insights import calculate_spending
 
     first = date(report.year, report.month, 1)
     last = first.replace(day=monthrange(report.year, report.month)[1])
     previous_end = first - timedelta(days=1)
-    analysis = calculate_spending(
+    return first, calculate_spending(
         user,
         first,
         last,
         previous_end.replace(day=1),
         previous_end,
     )
+
+
+def _report_context(user, report, first, analysis):
+    total = Decimal(analysis["total_spending"])
+    category_rows = []
+    for row in analysis["category_totals"]:
+        category_total = Decimal(row["total"])
+        percentage = (category_total / total * Decimal("100")) if total else Decimal("0")
+        category_rows.append({
+            **row,
+            "percentage": f"{percentage:.1f}%",
+        })
+
+    trend = analysis["trend"]
+    change = trend["percentage_change"]
+    if change is None:
+        trend_label = "No previous spending baseline available."
+        trend_detail = "There is no previous-month spending baseline to compare against."
+        trend_tone = "#718078"
+        trend_background = "#F3F6F4"
+    elif trend["direction"] == "increasing":
+        trend_label = f"Spending increased by {abs(change):.2f}%"
+        trend_detail = "Compared with the previous month."
+        trend_tone = "#A34A3B"
+        trend_background = "#FFF4F1"
+    elif trend["direction"] == "decreasing":
+        trend_label = f"Spending decreased by {abs(change):.2f}%"
+        trend_detail = "Compared with the previous month."
+        trend_tone = "#08785C"
+        trend_background = "#EAF6F0"
+    else:
+        trend_label = "Spending was unchanged compared with last month."
+        trend_detail = "Your total spending matched the previous month."
+        trend_tone = "#08785C"
+        trend_background = "#EAF6F0"
+
+    return {
+        "user_name": user.first_name or "there",
+        "period_label": first.strftime("%B %Y"),
+        "analysis": analysis,
+        "category_rows": category_rows,
+        "trend_label": trend_label,
+        "trend_detail": trend_detail,
+        "trend_tone": trend_tone,
+        "trend_background": trend_background,
+        "top_category": analysis["top_category"] or "None",
+    }
+
+
+def _report_email_body_from_analysis(user, first, analysis):
     categories = "\n".join(
         f"- {row['category']}: {row['total']}"
         for row in analysis["category_totals"]
@@ -89,6 +213,8 @@ def report_email_body(user, report):
     trend = analysis["trend"]["direction"]
     if change is not None:
         trend = f"{trend} ({abs(change):.2f}% change)"
+    else:
+        trend = "no previous spending baseline available"
 
     return (
         f"Hello {user.first_name or 'there'},\n\n"
@@ -105,14 +231,33 @@ def report_email_body(user, report):
     )
 
 
+def report_email_body(user, report):
+    first, analysis = _report_analysis(user, report)
+    return _report_email_body_from_analysis(user, first, analysis)
+
+
+def report_email_html(user, report, first=None, analysis=None):
+    if first is None or analysis is None:
+        first, analysis = _report_analysis(user, report)
+    return render_to_string(
+        "api/emails/monthly_report.html",
+        _report_context(user, report, first, analysis),
+    )
+
+
 def send_monthly_report_email(user, report):
-    send_mail(
+    first, analysis = _report_analysis(user, report)
+    message = EmailMultiAlternatives(
         f"Your Budget Tracker report for {report.month:02d}/{report.year}",
-        report_email_body(user, report),
+        _report_email_body_from_analysis(user, first, analysis),
         settings.DEFAULT_FROM_EMAIL,
         [user.email],
-        fail_silently=False,
     )
+    message.attach_alternative(
+        report_email_html(user, report, first=first, analysis=analysis),
+        "text/html",
+    )
+    message.send(fail_silently=False)
 
 
 def due_schedule_for_now(schedule, local_now):

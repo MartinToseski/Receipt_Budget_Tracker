@@ -20,9 +20,25 @@ A report stores one history entry per user, year, and month. Generating it again
 
 New registrations are inactive until the six-digit code sent to the submitted email address is verified. Verification codes are stored as password hashes and expire after 10 minutes. Resending is limited to once per minute. Users created before this feature have no verification record and are treated as already verified, so existing development accounts are not locked out.
 
+Password recovery uses separate public `POST /api/forgot-password/` and `POST /api/reset-password/` endpoints. The forgot-password response is generic for existing and unknown email addresses. Reset codes are hashed, expire after 10 minutes, are replaced when a new code is issued, and can be used only once. A successful reset invalidates existing DRF auth tokens; the user must log in again.
+
 Copy `.env.example` to `.env` and set the SMTP variables. For Gmail, enable 2-Step Verification and create an App Password under Google Account security. Put that 16-character App Password in `EMAIL_HOST_PASSWORD`; do not use or commit your normal Gmail password. `.env` is ignored by git and SMTP credentials never go to Flutter or API responses.
 
 The authenticated Reports tab exposes `GET/PATCH/PUT /api/report-email-schedule/`. The schedule uses Lithuania local time (`TIME_ZONE = Europe/Vilnius`), including daylight-saving changes. Day 31 is clamped to the last day of shorter months. A scheduled email always contains the previous completed calendar month's current report data. Existing report generation and report history remain unchanged.
+
+The HTML email renderers can be previewed locally without SMTP from a Django shell. Replace the lookup with a development user/report, then open the generated files in a browser:
+
+```python
+from pathlib import Path
+from api.emailing import report_email_html, verification_email_html
+from api.models import MonthlyReport
+from django.contrib.auth import get_user_model
+
+user = get_user_model().objects.get(email="your-development-email@example.com")
+report = MonthlyReport.objects.filter(user=user).latest("generated_at")
+Path("monthly-report-preview.html").write_text(report_email_html(user, report), encoding="utf-8")
+Path("verification-preview.html").write_text(verification_email_html(user, "123456"), encoding="utf-8")
+```
 
 Run the scheduler periodically, for example once per minute:
 

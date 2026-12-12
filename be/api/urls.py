@@ -3,6 +3,8 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     RegistrationView,
     LoginView,
+    ForgotPasswordView,
+    ResetPasswordView,
     LogoutView,
     CurrentUserView,
     ResendVerificationView,
@@ -28,6 +30,8 @@ urlpatterns = [
     path("verify-email/", VerifyEmailView.as_view(), name="verify-email"),
     path("resend-verification/", ResendVerificationView.as_view(), name="resend-verification"),
     path("login/", LoginView.as_view(), name="login"),
+    path("forgot-password/", ForgotPasswordView.as_view(), name="forgot-password"),
+    path("reset-password/", ResetPasswordView.as_view(), name="reset-password"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
     path(

@@ -1,7 +1,10 @@
 import logging
 
 from django.contrib.auth import authenticate
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import User
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -11,21 +14,33 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .emailing import (
+    PASSWORD_RESET_RESEND_COOLDOWN,
     VERIFICATION_RESEND_COOLDOWN,
     is_email_verified,
+    issue_password_reset_code,
     issue_verification_code,
     verify_code,
 )
-from .models import EmailVerification, Expense, MonthlyReportEmailSchedule
+from .models import (
+    EmailVerification,
+    Expense,
+    MonthlyReportEmailSchedule,
+    PasswordResetCode,
+)
 from .serializers import (
     ExpenseSerializer,
+    ForgotPasswordSerializer,
     LoginSerializer,
     RegistrationSerializer,
+    ResetPasswordSerializer,
     ReportEmailScheduleSerializer,
 )
 
 
 logger = logging.getLogger(__name__)
+PASSWORD_RESET_GENERIC_MESSAGE = (
+    "If an account exists for this email, password reset instructions have been sent."
+)
 
 
 class RegistrationView(APIView):
@@ -162,6 +177,93 @@ class LoginView(APIView):
         return Response(
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
+        )
+
+
+class ForgotPasswordView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = ForgotPasswordSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data["email"].strip().lower()
+        user = User.objects.filter(email__iexact=email).first()
+        if user is not None:
+            try:
+                with transaction.atomic():
+                    reset = PasswordResetCode.objects.select_for_update().filter(
+                        user=user,
+                    ).first()
+                    now = timezone.now()
+                    if (
+                        reset is None
+                        or reset.last_sent_at + PASSWORD_RESET_RESEND_COOLDOWN <= now
+                    ):
+                        issue_password_reset_code(user)
+            except Exception:
+                # Keep the response indistinguishable from the unknown-email case.
+                logger.exception("Unable to send password reset email")
+
+        return Response(
+            {"message": PASSWORD_RESET_GENERIC_MESSAGE},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ResetPasswordView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        email = serializer.validated_data["email"].strip().lower()
+        code = serializer.validated_data["code"]
+        new_password = serializer.validated_data["new_password"]
+        user = User.objects.filter(email__iexact=email).first()
+        invalid_code = {"code": ["Invalid or expired reset code."]}
+
+        if user is None:
+            return Response(invalid_code, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            with transaction.atomic():
+                user = User.objects.select_for_update().get(pk=user.pk)
+                reset = PasswordResetCode.objects.select_for_update().filter(
+                    user=user,
+                ).first()
+                now = timezone.now()
+                if (
+                    reset is None
+                    or reset.used_at is not None
+                    or reset.expires_at <= now
+                    or not check_password(code, reset.code_hash)
+                ):
+                    return Response(invalid_code, status=status.HTTP_400_BAD_REQUEST)
+
+                try:
+                    validate_password(new_password, user)
+                except DjangoValidationError as error:
+                    return Response(
+                        {"new_password": error.messages},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                user.set_password(new_password)
+                user.save(update_fields=["password"])
+                Token.objects.filter(user=user).delete()
+                reset.code_hash = ""
+                reset.used_at = now
+                reset.save(update_fields=["code_hash", "used_at"])
+        except User.DoesNotExist:
+            return Response(invalid_code, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            {"message": "Password changed successfully. You can now log in."},
+            status=status.HTTP_200_OK,
         )
 
 

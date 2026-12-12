@@ -82,6 +82,29 @@ class LoginSerializer(serializers.Serializer):
         return attrs
 
 
+class ForgotPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.CharField(min_length=6, max_length=6)
+    new_password = serializers.CharField(write_only=True)
+    confirm_password = serializers.CharField(write_only=True)
+
+    def validate_code(self, value):
+        if not value.isdigit():
+            raise serializers.ValidationError("Enter the 6-digit reset code.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError({
+                "confirm_password": "Passwords do not match.",
+            })
+        return attrs
+
+
 class ReportEmailScheduleSerializer(serializers.ModelSerializer):
     verified_email = serializers.SerializerMethodField(read_only=True)
 

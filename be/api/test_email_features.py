@@ -35,13 +35,18 @@ class EmailVerificationTests(TestCase):
         return code
 
     def test_registration_creates_unverified_user_and_sends_code(self):
-        self._register()
+        code = self._register()
         user = User.objects.get(email="new@example.com")
         verification = EmailVerification.objects.get(user=user)
         self.assertFalse(user.is_active)
         self.assertFalse(is_email_verified(user))
         self.assertNotEqual(verification.code_hash, "")
         self.assertNotIn(re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1), verification.code_hash)
+        self.assertEqual(len(mail.outbox[0].alternatives), 1)
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("Verify your email", html)
+        self.assertIn("Budget Tracker", html)
+        self.assertIn(code, html)
 
     def test_wrong_and_expired_codes_are_rejected(self):
         code = self._register()
@@ -234,6 +239,13 @@ class MonthlyReportEmailTests(TestCase):
             date="2026-12-11",
             category="Travel",
         )
+        Expense.objects.create(
+            user=self.user,
+            merchant="Previous month",
+            amount="10.00",
+            date="2026-11-20",
+            category="Food",
+        )
         now = datetime(2027, 1, 1, 9, 0, tzinfo=dt_timezone.utc)
         with patch("django.utils.timezone.now", return_value=now):
             call_command("send_due_monthly_reports")
@@ -243,6 +255,12 @@ class MonthlyReportEmailTests(TestCase):
         self.assertIn("Total spending: 30.00", mail.outbox[0].body)
         self.assertIn("Expense count: 2", mail.outbox[0].body)
         self.assertIn("Food: 25.50", mail.outbox[0].body)
+        self.assertEqual(len(mail.outbox[0].alternatives), 1)
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("&euro;30.00", html)
+        self.assertIn("Food", html)
+        self.assertIn("85.0%", html)
+        self.assertIn("Spending increased by 200.00%", html)
 
     @patch("api.management.commands.send_due_monthly_reports.send_monthly_report_email")
     def test_scheduler_uses_vilnius_local_time_and_dst(self, send_email):
