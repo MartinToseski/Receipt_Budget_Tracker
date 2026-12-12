@@ -57,3 +57,6 @@ be/**/*.pyc
 .env
 .venv/
 
+# Saved OCR and Receipts
+/be/media/receipts/
+/be/receipts/
