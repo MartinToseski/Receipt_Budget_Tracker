@@ -44,7 +44,7 @@ class CategorySerializer(serializers.ModelSerializer):
         return value
 
 
-class ExpenseCategorySerializer(serializers.Serializer):
+class AssignCategorySerializer(serializers.Serializer):
     category_id = serializers.IntegerField(error_messages={"required": "Choose a category."})
 
     def validate_category_id(self, value):

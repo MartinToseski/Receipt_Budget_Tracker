@@ -4,7 +4,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from ..models import Expense
-from .service import AutoCategorisationController, create_starter_categories, get_default_category
+from .service import create_starter_categories, get_default_category
 
 
 @receiver(post_save, sender=settings.AUTH_USER_MODEL)
@@ -17,6 +17,8 @@ def create_default_category(sender, instance, created, raw=False, **kwargs):
 @receiver(post_save, sender=Expense)
 def categorise_new_expense(sender, instance, created, raw=False, **kwargs):
     if created and not raw:
+        from .views import CategoryController  # local import: avoids an import cycle at app start
+
         expense_id = instance.pk
         # The serializer adds the items after the expense in the same transaction: wait for commit.
-        transaction.on_commit(lambda: AutoCategorisationController.start(expense_id))
+        transaction.on_commit(lambda: CategoryController.start_auto_categorisation(expense_id))
