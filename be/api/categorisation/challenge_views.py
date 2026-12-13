@@ -59,6 +59,65 @@ class ChallengeViewSet(viewsets.ModelViewSet):
             "leaderboard": serializer.data,
         })
 
+    @action(detail=True, methods=["get"], url_path="participants")
+    def participants(self, request, pk=None):
+        challenge = self.get_object()
+        if challenge.organiser_id != request.user.id:
+            return Response(
+                {"detail": "Only the challenge organiser can view participants."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        qs = challenge.participants.select_related("user").order_by("joined_date", "id")
+        data = [
+            {
+                "id": p.id,
+                "user_id": p.user_id,
+                "username": p.user.username,
+                "email": p.user.email,
+                "status": p.status,
+                "strike_count": p.strike_count,
+                "joined_date": p.joined_date,
+            }
+            for p in qs
+        ]
+        return Response({"participants": data})
+
+    @action(
+        detail=True,
+        methods=["delete", "post"],
+        url_path=r"participants/(?P<identifier>[^/]+)",
+    )
+    def remove_participant(self, request, pk=None, identifier=None):
+        challenge = self.get_object()
+        if challenge.organiser_id != request.user.id:
+            return Response(
+                {"detail": "Only the challenge organiser can remove participants."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        qs = ChallengeParticipant.objects.filter(challenge=challenge)
+        if identifier and identifier.isdigit():
+            participant = qs.filter(user_id=int(identifier)).first()
+        else:
+            participant = (
+                    qs.filter(user__email__iexact=identifier).first()
+                    or qs.filter(user__username__iexact=identifier).first()
+            )
+
+        if not participant:
+            return Response(
+                {"detail": "Participant not found in this challenge."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        removed_user_id = participant.user_id
+        participant.delete()
+        return Response(
+            {"detail": "Participant removed.", "user_id": removed_user_id},
+            status=status.HTTP_200_OK,
+        )
+
 
 class ChallengeJoinView(APIView):
     permission_classes = [permissions.IsAuthenticated]

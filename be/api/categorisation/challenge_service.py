@@ -32,12 +32,12 @@ def calculate_score(participant, challenge):
         cap = Decimal(str(challenge.max_budget))
         if cap <= 0:
             return Decimal("0.00")
-        ratio = (cap - current_spent) / cap
+        ratio = Decimal(str((cap - current_spent) / cap))
         return max(Decimal("0.00"), min(Decimal("100.00"), ratio * Decimal("100.00"))).quantize(Decimal("0.01"))
 
     if challenge.max_strikes <= 0:
         return Decimal("0.00") if participant.strike_count > 0 else Decimal("100.00")
-    ratio = (challenge.max_strikes - participant.strike_count) / challenge.max_strikes
+    ratio = Decimal(str((challenge.max_strikes - participant.strike_count) / challenge.max_strikes))
     return max(Decimal("0.00"), min(Decimal("100.00"), ratio * Decimal("100.00"))).quantize(Decimal("0.01"))
 
 

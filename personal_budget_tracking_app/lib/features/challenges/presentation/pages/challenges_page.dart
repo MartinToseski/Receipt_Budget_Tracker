@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/user_profile_avatar.dart';
+import '../../../auth/presentation/pages/login_page.dart';
 import '../../../categories/presentation/pages/categories_page.dart';
 import '../../../expense_input/presentation/pages/expense_list_page.dart';
 import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
 import '../../../insights/presentation/pages/insights_page.dart';
 import '../../challenge_store.dart';
-import '../services/challenge_service.dart';
+import '../../data/challenge_service.dart';
 import 'challenge_details_page.dart';
 import 'create_challenge_page.dart';
 import '../../../../core/widgets/app_bottom_nav.dart';
@@ -15,9 +16,11 @@ class ChallengesPage extends StatefulWidget {
   const ChallengesPage({
     super.key,
     this.currentUsername,
+    this.isOrganiser = false,
   });
 
   final String? currentUsername;
+  final bool isOrganiser;
 
   @override
   State<ChallengesPage> createState() => _ChallengesPageState();
@@ -42,6 +45,15 @@ class _ChallengesPageState extends State<ChallengesPage> {
   String? _errorMessage;
 
   final TextEditingController _searchController = TextEditingController();
+
+  String? get _effectiveUsername =>
+      widget.currentUsername ??
+      LoginPage.currentUsername ??
+      LoginPage.currentEmail;
+
+  bool get _canCreateChallenge =>
+      widget.isOrganiser ||
+      ChallengeStore.challenges.any((c) => c.isOrganiser);
 
   @override
   void initState() {
@@ -81,7 +93,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
     try {
       await _challengeService.listChallenges(
         status: _apiStatusFilter(),
-        currentUsername: widget.currentUsername,
+        currentUsername: _effectiveUsername,
       );
       if (mounted) {
         setState(() {
@@ -129,7 +141,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => CreateChallengePage(currentUsername: widget.currentUsername),
+        builder: (_) => CreateChallengePage(currentUsername: _effectiveUsername),
       ),
     );
     await _loadChallenges(showSpinnerIfEmpty: false);
@@ -141,7 +153,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
       MaterialPageRoute(
         builder: (_) => ChallengeDetailsPage(
           challengeId: challenge.id,
-          currentUsername: widget.currentUsername,
+          currentUsername: _effectiveUsername,
         ),
       ),
     );
@@ -345,26 +357,28 @@ class _ChallengesPageState extends State<ChallengesPage> {
       ),
 
       // FAB
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: FloatingActionButton.extended(
-          onPressed: _openCreateChallenge,
-          backgroundColor: const Color(0xFFDDF2EA),
-          elevation: 2,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          icon: const Icon(Icons.add, color: green, size: 22),
-          label: const Text(
-            'Create',
-            style: TextStyle(
-              color: green,
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-            ),
-          ),
-        ),
-      ),
+      floatingActionButton: _canCreateChallenge
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FloatingActionButton.extended(
+                onPressed: _openCreateChallenge,
+                backgroundColor: const Color(0xFFDDF2EA),
+                elevation: 2,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                icon: const Icon(Icons.add, color: green, size: 22),
+                label: const Text(
+                  'Create',
+                  style: TextStyle(
+                    color: green,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            )
+          : null,
 
       bottomNavigationBar: const AppBottomNav(current: AppTab.challenges),
     );

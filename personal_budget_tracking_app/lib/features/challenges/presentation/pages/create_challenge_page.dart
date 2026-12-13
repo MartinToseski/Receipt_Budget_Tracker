@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/widgets/app_button.dart';
-import '../../../categories/presentation/services/category_service.dart';
+import '../../../categories/data/category_service.dart';
 import '../../challenge_store.dart';
-import '../services/challenge_service.dart';
+import '../../data/challenge_service.dart';
 
 class CreateChallengePage extends StatefulWidget {
   const CreateChallengePage({
@@ -40,7 +39,7 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
   String selectedType = 'Budget limit';
   int? selectedCategoryId;
   String selectedCategoryName = 'Groceries';
-  List> _categories = const [];
+  List _categories = const [];
   bool _loadingCategories = true;
   bool _isSubmitting = false;
 
@@ -60,26 +59,40 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
   }
 
   Future<void> _loadCategories() async {
-    try {
-      final result = await _categoryService.list();
-      if (!mounted) return;
-      final items = result.categories
-          .map((c) => {'id': c.id, 'name': c.name})
-          .toList();
-      setState(() {
-        _categories = items;
+      try {
+        final result = await _categoryService.list();
+        if (!mounted) return;
+        final items = [
+          for (final c in result.categories)
+            if (c.id != null) {'id': c.id!, 'name': c.name},
+        ];
+
+        Map<String, dynamic>? matched;
         if (items.isNotEmpty) {
-          selectedCategoryId = items.first['id'] as int;
-          selectedCategoryName = items.first['name'] as String;
+          final targetName = selectedCategoryName.trim().toLowerCase();
+          for (final item in items) {
+            if ((item['name'] as String).trim().toLowerCase() == targetName) {
+              matched = item;
+              break;
+            }
+          }
+          matched ??= items.first;
         }
-        _loadingCategories = false;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _loadingCategories = false);
+
+        setState(() {
+          _categories = items;
+          if (matched != null) {
+            selectedCategoryId = matched['id'] as int;
+            selectedCategoryName = matched['name'] as String;
+          }
+          _loadingCategories = false;
+        });
+      } catch (_) {
+        if (mounted) {
+          setState(() => _loadingCategories = false);
+        }
       }
     }
-  }
 
   String _formatApiDate(DateTime d) {
     final y = d.year.toString().padLeft(4, '0');
@@ -351,9 +364,26 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                       height: 52,
                       child: Center(child: CircularProgressIndicator(color: green)),
                     )
-                  : AppButton(
-                      label: 'Publish challenge',
-                      onPressed: _publishChallenge,
+                  : SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: _publishChallenge,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: green,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26),
+                          ),
+                        ),
+                        child: const Text(
+                          'Publish challenge',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
                     ),
             ),
           ],

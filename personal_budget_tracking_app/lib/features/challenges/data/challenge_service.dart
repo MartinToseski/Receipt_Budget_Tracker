@@ -20,9 +20,9 @@ class ChallengeApiException implements Exception {
 
 class ChallengeService {
   ChallengeService({
-    this._client,
+    http.Client? client,
     AuthService? authService,
-  })  : _client = _client,
+  })  : _client = client,
         _authService = authService ?? const AuthService();
 
   final http.Client? _client;
@@ -109,6 +109,33 @@ class ChallengeService {
     }
     return entries;
   }
+
+  Future<List<Participant>> getParticipants(String challengeId, {String? currentUsername}) async {
+      final data = await _send('GET', 'challenges/$challengeId/participants/') as Map;
+      final rows = data['participants'] is List ? data['participants'] as List : <dynamic>[];
+      final entries = rows
+          .map((e) => Participant.fromJson(Map<String, dynamic>.from(e as Map), currentUsername: currentUsername))
+          .toList();
+      final challenge = ChallengeStore.getById(challengeId);
+      if (challenge != null) {
+        challenge.participants = entries;
+      }
+      return entries;
+    }
+
+    Future<void> removeParticipant(String challengeId, String userId) async {
+      await _send('DELETE', 'challenges/$challengeId/participants/$userId/');
+      final challenge = ChallengeStore.getById(challengeId);
+      if (challenge != null) {
+        final beforeLen = challenge.participants.length;
+        challenge.participants.removeWhere((p) => p.id == userId || p.username == userId);
+        if (beforeLen > 0) {
+          challenge.participantsCount = challenge.participants.length;
+        } else if (challenge.participantsCount > 0) {
+          challenge.participantsCount -= 1;
+        }
+      }
+    }
 
   Future<dynamic> _send(
     String method,

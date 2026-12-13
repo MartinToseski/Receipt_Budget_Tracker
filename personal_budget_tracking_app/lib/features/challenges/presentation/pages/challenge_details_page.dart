@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../category_store.dart';
+import '../../../categories/category_store.dart';
+import '../../../categories/data/category_service.dart';
 import '../../challenge_store.dart';
-import '../services/category_service.dart';
-import '../services/challenge_service.dart';
+import '../../data/challenge_service.dart';
 import 'edit_challenge_page.dart';
 import 'leaderboard_page.dart';
 import 'participants_page.dart';
@@ -75,7 +75,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
     List<Category> categories = [];
     bool loadingCats = true;
     String? errorText;
-    final selectedIds = <int>{};
+    final selectedIds = <int?>{};
     final suggestedNames = c.trackedCategoryNames.map((e) => e.trim().toLowerCase()).toSet();
 
     await showDialog<void>(
@@ -265,11 +265,15 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                           child: SizedBox(
                             height: 48,
                             child: FilledButton(
-                              onPressed: _isBusy || selectedIds.isEmpty
+                              onPressed: _isBusy || selectedIds.whereType<int>().isEmpty
                                   ? null
                                   : () async {
                                       Navigator.pop(dialogContext);
-                                      await _submitJoin(c, selectedIds.toList(), categories);
+                                      await _submitJoin(
+                                        c,
+                                        selectedIds.whereType<int>().toList(),
+                                        categories,
+                                      );
                                     },
                               style: FilledButton.styleFrom(
                                 backgroundColor: green,
@@ -596,7 +600,10 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => EditChallengePage(challenge: challenge!),
+        builder: (_) => EditChallengePage(
+          challenge: challenge!,
+          currentUsername: widget.currentUsername,
+        ),
       ),
     );
     if (updated == true) {
@@ -800,7 +807,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                               ),
                               const Spacer(),
                               Text(
-                                '${c.startDate} – ${c.endDate}',
+                                c.dateRange,
                                 style: const TextStyle(
                                   color: dark,
                                   fontWeight: FontWeight.w600,
@@ -813,7 +820,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    const Text(
+const Text(
                       'About',
                       style: TextStyle(
                         color: dark,
@@ -874,13 +881,13 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                       children: [
                         Expanded(
                           child: SizedBox(
-                            height: 52,
-                            child: OutlinedButton.icon(
-                              onPressed: _isBusy ? null : _openParticipants,
+                            height: 48,
+                            child: OutlinedButton(
+                              onPressed: _openLeaderboard,
                               style: OutlinedButton.styleFrom(
                                 side: const BorderSide(color: border),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(26),
+                                  borderRadius: BorderRadius.circular(24),
                                 ),
                               ),
                               icon: const Icon(
@@ -899,18 +906,20 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: SizedBox(
-                            height: 52,
-                            child: FilledButton.icon(
-                              onPressed: _isBusy ? null : _openEdit,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: green,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(26),
+                        if (c.isOrganiser) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: SizedBox(
+                              height: 48,
+                              child: OutlinedButton(
+                                onPressed: _openParticipants,
+                                style: OutlinedButton.styleFrom(
+                                  side: const BorderSide(color: border),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(24),
+                                  ),
                                 ),
-                              ),
+),
                               icon: const Icon(
                                 Icons.edit_outlined,
                                 color: Colors.white,
@@ -926,57 +935,112 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
-                    )
-                  else if (c.isJoined)
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: FilledButton.icon(
-                        onPressed: _isBusy ? null : _showWithdrawDialog,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFFFBEAEA),
-                          foregroundColor: danger,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                        ),
-                        icon: const Icon(Icons.logout, color: danger, size: 20),
-                        label: const Text(
-                          'Withdraw from challenge',
-                          style: TextStyle(
-                            color: danger,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: FilledButton(
-                        onPressed: _isBusy ? null : () => _showJoinTrackedCategoriesDialog(c),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: green,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(26),
-                          ),
-                        ),
-                        child: const Text(
-                          'Join challenge',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
                     ),
-                ],
+                    const SizedBox(height: 12),
+                    if (c.isOrganiser)
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: FilledButton(
+                          onPressed: _isBusy ? null : _openEdit,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: green,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(25),
+                            ),
+                          ),
+                          child: const Text(
+                            'Edit Challenge',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (c.isJoined)
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: OutlinedButton(
+                          onPressed: _isBusy ? null : _showWithdrawDialog,
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: danger),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(25),
+                            ),
+                          ),
+                          child: const Text(
+                            'Withdraw',
+                            style: TextStyle(
+                              color: danger,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: FilledButton(
+                          onPressed: _isBusy ? null : () => _showJoinTrackedCategoriesDialog(c),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: green,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(25),
+                            ),
+                          ),
+                          child: const Text(
+                            'Join Challenge',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 24),
+                    if (c.description.isNotEmpty) ...[
+                      const Text(
+                        'About',
+                        style: TextStyle(
+                          color: dark,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        c.description,
+                        style: const TextStyle(
+                          color: muted,
+                          fontSize: 14,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                    if (c.rules.isNotEmpty) ...[
+                      const Text(
+                        'Rules',
+                        style: TextStyle(
+                          color: dark,
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ...c.rules.map(_buildRuleRow),
+                      const SizedBox(height: 24),
+                    ],
+                  ],
+                ),
               ),
             ),
           ],
@@ -1000,35 +1064,46 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
   }
 
   Widget _buildRuleRow(ChallengeRule rule) {
-    Widget icon;
-    if (rule.type == RuleType.success) {
-      icon = const Icon(Icons.check, color: green, size: 18);
-    } else if (rule.type == RuleType.penalty) {
-      icon = const Icon(Icons.close, color: danger, size: 18);
-    } else {
-      icon = const Icon(Icons.emoji_events_outlined, color: green, size: 18);
-    }
+    final isSuccess = rule.type == RuleType.success;
+    final badgeBg = isSuccess ? greenSoft : dangerSoft;
+    final badgeFg = isSuccess ? green : danger;
 
-    final pointsColor = rule.points > 0 ? green : danger;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border.withValues(alpha: 0.6)),
+      ),
       child: Row(
         children: [
-          icon,
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              rule.description,
-              style: const TextStyle(color: dark, fontSize: 14),
-            ),
+          Icon(
+            isSuccess ? Icons.check_circle_outline : Icons.warning_amber_rounded,
+            color: badgeFg,
+            size: 22,
           ),
-          Text(
-            rule.formattedPoints,
-            style: TextStyle(
-              color: pointsColor,
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
+          const SizedBox(width: 12),
+Expanded(
+          child: Text(
+            rule.description,
+            style: const TextStyle(color: dark, fontSize: 14),
+          ),
+        ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              rule.formattedPoints,
+              style: TextStyle(
+                color: badgeFg,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],

@@ -8,6 +8,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
     organiser_username = serializers.CharField(source="organiser.username", read_only=True)
     participant_count = serializers.IntegerField(source="participants.count", read_only=True)
     is_joined = serializers.SerializerMethodField()
+    is_organiser = serializers.SerializerMethodField()
     category_ids = serializers.ListField(
         child=serializers.IntegerField(),
         write_only=True,
@@ -21,6 +22,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
             "id",
             "organiser",
             "organiser_username",
+            "is_organiser",
             "title",
             "description",
             "challenge_type",
@@ -35,7 +37,13 @@ class ChallengeSerializer(serializers.ModelSerializer):
             "participant_count",
             "is_joined",
         ]
-        read_only_fields = ["id", "organiser", "created_date"]
+        read_only_fields = ["id", "organiser", "is_organiser", "created_date"]
+
+    def get_is_organiser(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user or not request.user.is_authenticated:
+            return False
+        return obj.organiser_id == request.user.id
 
     def get_is_joined(self, obj):
         request = self.context.get("request")
@@ -67,6 +75,12 @@ class ChallengeSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError("Challenge rules cannot be modified once the challenge has started.")
 
         return attrs
+
+    def get_is_organiser(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user or not request.user.is_authenticated:
+            return False
+        return obj.organiser_id == request.user.id
 
     def _sync_categories(self, challenge, category_ids):
         if category_ids is None:
@@ -101,3 +115,4 @@ class LeaderboardEntrySerializer(serializers.ModelSerializer):
     class Meta:
         model = ChallengeParticipant
         fields = ["rank", "username", "score", "strike_count", "status"]
+

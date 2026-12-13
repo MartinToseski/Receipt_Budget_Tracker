@@ -10,6 +10,20 @@ import '../../../expense_input/presentation/pages/expense_list_page.dart';
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
+  static Map<String, dynamic>? currentUser;
+
+  static String? get currentUsername =>
+      (currentUser?['username'] ?? currentUser?['email'])?.toString();
+
+  static String? get currentEmail =>
+      currentUser?['email']?.toString();
+
+  static int? get currentUserId {
+    final raw = currentUser?['id'];
+    if (raw is int) return raw;
+    return int.tryParse(raw?.toString() ?? '');
+  }
+
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
@@ -47,6 +61,8 @@ class _LoginPageState extends State<LoginPage> {
 
       if (!mounted) return;
 
+      final user = Map<String, dynamic>.from(result['user']);
+      LoginPage.currentUser = user;
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const ExpenseListPage()),

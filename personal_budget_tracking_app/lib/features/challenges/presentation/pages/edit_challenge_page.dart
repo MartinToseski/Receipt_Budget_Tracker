@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/widgets/app_button.dart';
-import '../../../categories/presentation/services/category_service.dart';
+import '../../../categories/data/category_service.dart';
 import '../../challenge_store.dart';
-import '../services/challenge_service.dart';
+import '../../data/challenge_service.dart';
 
 class EditChallengePage extends StatefulWidget {
   const EditChallengePage({
@@ -42,7 +41,7 @@ class _EditChallengePageState extends State<EditChallengePage> {
   int? selectedCategoryId;
   late String selectedCategoryName;
 
-  List> _categories = const [];
+  List _categories = const [];
   bool _loadingCategories = true;
   bool _isSaving = false;
 
@@ -59,10 +58,11 @@ class _EditChallengePageState extends State<EditChallengePage> {
     _limitController = TextEditingController(text: digits.isEmpty ? '50' : digits);
     _maxStrikesController = TextEditingController(text: c.maxStrikes.toString());
 
-    _startDate = DateTime.tryParse(c.startDate) ?? DateTime.now();
-    _endDate = DateTime.tryParse(c.endDate) ?? _startDate.add(const Duration(days: 7));
+    _startDate = c.startDate ?? DateTime.now();
+    _endDate = c.endDate ?? _startDate.add(const Duration(days: 7));
     selectedType = c.type;
-    selectedCategoryName = c.trackedCategory;
+    selectedCategoryName =
+        c.trackedCategory.isNotEmpty ? c.trackedCategory : c.categoryName;
 
     _loadCategories();
   }
@@ -77,33 +77,40 @@ class _EditChallengePageState extends State<EditChallengePage> {
   }
 
   Future<void> _loadCategories() async {
-    try {
-      final result = await _categoryService.list();
-      if (!mounted) return;
-      final items = result.categories
-          .map((c) => {'id': c.id, 'name': c.name})
-          .toList();
-      final matched = items.cast?>().firstWhere(
-            (item) =>
-                item != null &&
-                (item['name'] as String).trim().toLowerCase() ==
-                    selectedCategoryName.trim().toLowerCase(),
-            orElse: () => items.isNotEmpty ? items.first : null,
-          );
-      setState(() {
-        _categories = items;
-        if (matched != null) {
-          selectedCategoryId = matched['id'] as int;
-          selectedCategoryName = matched['name'] as String;
+      try {
+        final result = await _categoryService.list();
+        if (!mounted) return;
+        final items = [
+          for (final c in result.categories)
+            if (c.id != null) {'id': c.id!, 'name': c.name},
+        ];
+
+        Map<String, dynamic>? matched;
+        if (items.isNotEmpty) {
+          final targetName = selectedCategoryName.trim().toLowerCase();
+          for (final item in items) {
+            if ((item['name'] as String).trim().toLowerCase() == targetName) {
+              matched = item;
+              break;
+            }
+          }
+          matched ??= items.first;
         }
-        _loadingCategories = false;
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _loadingCategories = false);
+
+        setState(() {
+          _categories = items;
+          if (matched != null) {
+            selectedCategoryId = matched['id'] as int;
+            selectedCategoryName = matched['name'] as String;
+          }
+          _loadingCategories = false;
+        });
+      } catch (_) {
+        if (mounted) {
+          setState(() => _loadingCategories = false);
+        }
       }
     }
-  }
 
   String _formatApiDate(DateTime d) {
     final y = d.year.toString().padLeft(4, '0');
@@ -396,19 +403,19 @@ class _EditChallengePageState extends State<EditChallengePage> {
               ),
             ),
 
-            // Save Button
-                        Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: _isSaving
-                              ? const SizedBox(
-                                  height: 52,
-                                  child: Center(child: CircularProgressIndicator(color: green)),
-                                )
-                              : AppButton(
-                                  label: 'Save changes',
-                                  onPressed: _saveChanges,
-                                ),
-                        ),
+// Save Button
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: _isSaving
+                  ? const SizedBox(
+                      height: 52,
+                      child: Center(child: CircularProgressIndicator(color: green)),
+                    )
+                  : AppButton(
+                      label: 'Save changes',
+                      onPressed: _saveChanges,
+                    ),
+            ),
           ],
         ),
       ),

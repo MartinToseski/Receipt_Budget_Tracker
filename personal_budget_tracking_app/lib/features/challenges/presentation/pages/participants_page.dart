@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../challenge_store.dart';
-import '../services/challenge_service.dart';
+import '../../data/challenge_service.dart';
 
 class ParticipantsPage extends StatefulWidget {
   const ParticipantsPage({
@@ -33,6 +33,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
   List<Participant> _participants = [];
   bool filterFlaggedOnly = false;
   bool _isLoading = true;
+  bool _isRemoving = false;
   String? _errorMessage;
   final Set<String> selectedParticipantIds = {};
 
@@ -112,7 +113,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
   }
 
   void _toggleSelection(String id) {
-    if (challenge?.isOrganiser != true) return;
+    if (challenge?.isOrganiser != true || _isRemoving) return;
     setState(() {
       if (selectedParticipantIds.contains(id)) {
         selectedParticipantIds.remove(id);
@@ -122,14 +123,19 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
     });
   }
 
-  void _removeSelected() {
-      if (challenge?.isOrganiser != true || selectedParticipantIds.isEmpty) return;
-      final idsToRemove = selectedParticipantIds.toList();
-      showDialog(
-        context: context,
-        builder: (dialogContext) {
-          return AlertDialog(
-            title: Text('Remove ${idsToRemove.length} participant(s)?'),
+void _removeSelected() {
+    if (challenge?.isOrganiser != true ||
+        selectedParticipantIds.isEmpty ||
+        _isRemoving) {
+      return;
+    }
+
+    final idsToRemove = selectedParticipantIds.toList();
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text('Remove ${idsToRemove.length} participant(s)?'),
           content: const Text(
             'Selected participants will be removed from this challenge.',
           ),
@@ -139,19 +145,77 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
               child: const Text('Cancel'),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(dialogContext);
-                ChallengeStore.removeParticipants(
-                  widget.challengeId,
-                  idsToRemove,
-                );
+                setState(() => _isRemoving = true);
+
+                final removedIds = <String>[];
+                String? failureMessage;
+
+                for (final participantId in idsToRemove) {
+                  Participant? match;
+                  for (final p in _participants) {
+                    if (p.id == participantId) {
+                      match = p;
+                      break;
+                    }
+                  }
+                  final targetId = match?.id ?? participantId;
+                  try {
+                    await _challengeService.removeParticipant(
+                      widget.challengeId,
+                      targetId,
+                    );
+                    removedIds.add(participantId);
+                  } catch (e) {
+                    failureMessage = e
+                        .toString()
+                        .replaceFirst('ChallengeApiException: ', '');
+                    break;
+                  }
+                }
+
+                if (!mounted) return;
+
+                final refreshedChallenge = await _challengeService
+                    .getChallenge(
+                      widget.challengeId,
+                      currentUsername: widget.currentUsername,
+                    )
+                    .catchError((_) => challenge);
+
+                if (!mounted) return;
+
                 setState(() {
-                  selectedParticipantIds.clear();
-                  _participants.removeWhere((p) => idsToRemove.contains(p.id));
-                  if (challenge != null) {
+                  _isRemoving = false;
+                  _participants.removeWhere((p) => removedIds.contains(p.id));
+                  selectedParticipantIds.removeAll(removedIds);
+                  if (refreshedChallenge != null) {
+                    challenge = refreshedChallenge;
+                  } else if (challenge != null) {
+                    challenge!.participants
+                      ..removeWhere((p) => removedIds.contains(p.id))
+                      ..length;
                     challenge!.participantsCount = _participants.length;
                   }
                 });
+
+                if (failureMessage != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(failureMessage),
+                      backgroundColor: danger,
+                    ),
+                  );
+                } else if (removedIds.isNotEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        'Removed ${removedIds.length} participant(s).',
+                      ),
+                    ),
+                  );
+                }
               },
               child: const Text('Remove', style: TextStyle(color: danger)),
             ),
@@ -208,7 +272,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: () => Navigator.pop(context, true),
                     icon: const Icon(Icons.chevron_left, color: dark, size: 30),
                   ),
                   const SizedBox(width: 4),
@@ -428,7 +492,7 @@ const Text(
                       child: SizedBox(
                         height: 48,
                         child: OutlinedButton.icon(
-                          onPressed: _sendWarning,
+                          onPressed: _isRemoving ? null : _sendWarning,
                           style: OutlinedButton.styleFrom(
                             side: const BorderSide(color: border),
                             shape: RoundedRectangleBorder(
@@ -456,7 +520,9 @@ const SizedBox(width: 12),
                       child: SizedBox(
                         height: 48,
                         child: FilledButton.icon(
-                          onPressed: selectedParticipantIds.isEmpty ? null : _removeSelected,
+                          onPressed: (selectedParticipantIds.isEmpty || _isRemoving)
+                              ? null
+                              : _removeSelected,
                           style: FilledButton.styleFrom(
                             backgroundColor: danger,
                             disabledBackgroundColor: danger.withValues(alpha: 0.4),
@@ -464,11 +530,22 @@ const SizedBox(width: 12),
                               borderRadius: BorderRadius.circular(24),
                             ),
                           ),
-                          icon: const Icon(Icons.delete_outline, color: Colors.white, size: 20),
+                          icon: _isRemoving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.delete_outline, color: Colors.white, size: 20),
                           label: Text(
-                            selectedParticipantIds.isEmpty
-                                ? 'Remove'
-                                : 'Remove ${selectedParticipantIds.length}',
+                            _isRemoving
+                                ? 'Removing...'
+                                : selectedParticipantIds.isEmpty
+                                    ? 'Remove'
+                                    : 'Remove ${selectedParticipantIds.length}',
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,

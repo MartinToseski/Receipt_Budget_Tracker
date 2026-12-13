@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../challenge_store.dart';
-import '../services/challenge_service.dart';
+import '../../data/challenge_service.dart';
 
 class LeaderboardPage extends StatefulWidget {
   const LeaderboardPage({
