@@ -16,6 +16,34 @@ Spending Analysis compares with the immediately preceding period of equal length
 
 A report stores one history entry per user, year, and month. Generating it again returns the original ID and generation timestamp with totals recalculated from current Expense records. History and detail reads also use current expenses, so edits or deletions are reflected in existing reports. Apply the API migrations with `python manage.py migrate` before using saved reports.
 
-## Email delivery
+## Email verification and monthly report email
 
-The repository has a console-mailer declaration. In the installed Django environment, the effective backend uses local SMTP and no local SMTP listener was available. Report email is separate from generation and history. Real delivery needs a working Django email backend and a configured sender before an email action can be enabled.
+New registrations are inactive until the six-digit code sent to the submitted email address is verified. Verification codes are stored as password hashes and expire after 10 minutes. Resending is limited to once per minute. Users created before this feature have no verification record and are treated as already verified, so existing development accounts are not locked out.
+
+Password recovery uses separate public `POST /api/forgot-password/` and `POST /api/reset-password/` endpoints. The forgot-password response is generic for existing and unknown email addresses. Reset codes are hashed, expire after 10 minutes, are replaced when a new code is issued, and can be used only once. A successful reset invalidates existing DRF auth tokens; the user must log in again.
+
+Copy `.env.example` to `.env` and set the SMTP variables. For Gmail, enable 2-Step Verification and create an App Password under Google Account security. Put that 16-character App Password in `EMAIL_HOST_PASSWORD`; do not use or commit your normal Gmail password. `.env` is ignored by git and SMTP credentials never go to Flutter or API responses.
+
+The authenticated Reports tab exposes `GET/PATCH/PUT /api/report-email-schedule/`. The schedule uses Lithuania local time (`TIME_ZONE = Europe/Vilnius`), including daylight-saving changes. Day 31 is clamped to the last day of shorter months. A scheduled email always contains the previous completed calendar month's current report data. Existing report generation and report history remain unchanged.
+
+The HTML email renderers can be previewed locally without SMTP from a Django shell. Replace the lookup with a development user/report, then open the generated files in a browser:
+
+```python
+from pathlib import Path
+from api.emailing import report_email_html, verification_email_html
+from api.models import MonthlyReport
+from django.contrib.auth import get_user_model
+
+user = get_user_model().objects.get(email="your-development-email@example.com")
+report = MonthlyReport.objects.filter(user=user).latest("generated_at")
+Path("monthly-report-preview.html").write_text(report_email_html(user, report), encoding="utf-8")
+Path("verification-preview.html").write_text(verification_email_html(user, "123456"), encoding="utf-8")
+```
+
+Run the scheduler periodically, for example once per minute:
+
+```text
+python manage.py send_due_monthly_reports
+```
+
+On Windows, create a Task Scheduler task that runs the command from `be` with the project's virtual-environment Python. On Linux/macOS, a cron entry can run it every minute. The command records the target year/month after a successful send and locks each schedule, so repeated or concurrent runs do not duplicate a report. SMTP failures are logged and leave the schedule unsent for the next run.

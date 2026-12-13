@@ -76,6 +76,131 @@ class AuthService {
     }
   }
 
+  // VERIFY EMAIL
+  Future<void> verifyEmail({
+    required String email,
+    required String code,
+  }) async {
+    try {
+      final response = await http.post(
+        _endpoint('/api/verify-email/'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({'email': email.trim(), 'code': code.trim()}),
+      );
+      final data = _decodeResponse(response);
+      if (response.statusCode == 200) return;
+      if (response.statusCode == 400) {
+        throw AuthException(_errorMessage(data));
+      }
+      throw Exception(data['detail'] ?? 'Email verification failed.');
+    } on AuthException {
+      rethrow;
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    } on http.ClientException {
+      throw Exception('Unable to connect to the verification server.');
+    }
+  }
+
+  // RESEND VERIFICATION
+  Future<String> resendVerification({required String email}) async {
+    try {
+      final response = await http.post(
+        _endpoint('/api/resend-verification/'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({'email': email.trim()}),
+      );
+      final data = _decodeResponse(response);
+      if (response.statusCode == 200) {
+        return data['message']?.toString() ?? 'A new code was sent.';
+      }
+      if (response.statusCode == 400 || response.statusCode == 429) {
+        throw AuthException(_errorMessage(data));
+      }
+      throw Exception(data['detail'] ?? 'Unable to resend the code.');
+    } on AuthException {
+      rethrow;
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    } on http.ClientException {
+      throw Exception('Unable to connect to the verification server.');
+    }
+  }
+
+  // FORGOT PASSWORD
+  Future<String> requestPasswordReset({required String email}) async {
+    try {
+      final response = await http.post(
+        _endpoint('/api/forgot-password/'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({'email': email.trim()}),
+      );
+      final data = _decodeResponse(response);
+      if (response.statusCode == 200) {
+        return data['message']?.toString() ??
+            'If an account exists for this email, password reset instructions have been sent.';
+      }
+      if (response.statusCode == 400) {
+        throw PasswordResetException(data);
+      }
+      throw Exception(data['detail'] ?? 'Unable to request a password reset.');
+    } on PasswordResetException {
+      rethrow;
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    } on http.ClientException {
+      throw Exception('Unable to connect to the password reset server.');
+    }
+  }
+
+  // RESET PASSWORD
+  Future<String> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    try {
+      final response = await http.post(
+        _endpoint('/api/reset-password/'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({
+          'email': email.trim(),
+          'code': code.trim(),
+          'new_password': newPassword,
+          'confirm_password': confirmPassword,
+        }),
+      );
+      final data = _decodeResponse(response);
+      if (response.statusCode == 200) {
+        return data['message']?.toString() ??
+            'Password changed successfully. You can now log in.';
+      }
+      if (response.statusCode == 400) {
+        throw PasswordResetException(data);
+      }
+      throw Exception(data['detail'] ?? 'Unable to reset your password.');
+    } on PasswordResetException {
+      rethrow;
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    } on http.ClientException {
+      throw Exception('Unable to connect to the password reset server.');
+    }
+  }
+
   // LOGIN
   Future<Map<String, dynamic>> login({
     required String email,
@@ -116,9 +241,7 @@ class AuthService {
         throw AuthException(_errorMessage(data));
       }
 
-      throw Exception(
-        data['detail'] ?? 'Login failed. Please try again.',
-      );
+      throw Exception(data['detail'] ?? 'Login failed. Please try again.');
     } on AuthException {
       rethrow;
     } on TimeoutException {
@@ -307,6 +430,29 @@ class AuthException implements Exception {
 // REGISTRATION EXCEPTION
 class RegistrationException implements Exception {
   RegistrationException(this.errors);
+
+  final Map<String, dynamic> errors;
+
+  String get message {
+    return errors.entries
+        .map((entry) {
+          final value = entry.value;
+
+          if (value is List) {
+            return value.join(' ');
+          }
+
+          return value.toString();
+        })
+        .join('\n');
+  }
+
+  @override
+  String toString() => message;
+}
+
+class PasswordResetException implements Exception {
+  PasswordResetException(this.errors);
 
   final Map<String, dynamic> errors;
 
