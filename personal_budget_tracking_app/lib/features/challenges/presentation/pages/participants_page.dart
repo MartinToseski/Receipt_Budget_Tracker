@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import '../../challenge_store.dart';
 
 class ParticipantsPage extends StatefulWidget {
-  const ParticipantsPage({
-    super.key,
-    required this.challengeId,
-  });
+  const ParticipantsPage({super.key, required this.challengeId});
 
   final String challengeId;
 
@@ -81,7 +78,9 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: Text('Remove ${selectedParticipantIds.length} participant(s)?'),
+          title: Text(
+            'Remove ${selectedParticipantIds.length} participant(s)?',
+          ),
           content: const Text(
             'Selected participants will be removed from this challenge.',
           ),
@@ -164,10 +163,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                       ),
                       Text(
                         '${c.title} · ${c.participantsCount} people',
-                        style: const TextStyle(
-                          color: muted,
-                          fontSize: 13,
-                        ),
+                        style: const TextStyle(color: muted, fontSize: 13),
                       ),
                     ],
                   ),
@@ -211,13 +207,17 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                           decoration: BoxDecoration(
                             color: !filterFlaggedOnly ? green : Colors.white,
                             borderRadius: BorderRadius.circular(20),
-                            border: !filterFlaggedOnly ? null : Border.all(color: border),
+                            border: !filterFlaggedOnly
+                                ? null
+                                : Border.all(color: border),
                           ),
                           child: Text(
                             'All ${c.participants.length}',
                             style: TextStyle(
                               color: !filterFlaggedOnly ? Colors.white : dark,
-                              fontWeight: !filterFlaggedOnly ? FontWeight.bold : FontWeight.w500,
+                              fontWeight: !filterFlaggedOnly
+                                  ? FontWeight.bold
+                                  : FontWeight.w500,
                               fontSize: 13,
                             ),
                           ),
@@ -234,7 +234,9 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                           decoration: BoxDecoration(
                             color: filterFlaggedOnly ? green : Colors.white,
                             borderRadius: BorderRadius.circular(20),
-                            border: filterFlaggedOnly ? null : Border.all(color: border),
+                            border: filterFlaggedOnly
+                                ? null
+                                : Border.all(color: border),
                           ),
                           child: Row(
                             children: [
@@ -247,8 +249,12 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                               Text(
                                 'Flagged $flaggedCount',
                                 style: TextStyle(
-                                  color: filterFlaggedOnly ? Colors.white : dark,
-                                  fontWeight: filterFlaggedOnly ? FontWeight.bold : FontWeight.w500,
+                                  color: filterFlaggedOnly
+                                      ? Colors.white
+                                      : dark,
+                                  fontWeight: filterFlaggedOnly
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
                                   fontSize: 13,
                                 ),
                               ),
@@ -265,7 +271,10 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
             // Participant List
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 8,
+                ),
                 child: Container(
                   width: double.infinity,
                   decoration: BoxDecoration(
@@ -313,7 +322,11 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                             borderRadius: BorderRadius.circular(24),
                           ),
                         ),
-                        icon: const Icon(Icons.warning_amber_rounded, color: dark, size: 20),
+                        icon: const Icon(
+                          Icons.warning_amber_rounded,
+                          color: dark,
+                          size: 20,
+                        ),
                         label: const Text(
                           'Send warning',
                           style: TextStyle(
@@ -330,15 +343,23 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                     child: SizedBox(
                       height: 48,
                       child: FilledButton.icon(
-                        onPressed: selectedParticipantIds.isEmpty ? null : _removeSelected,
+                        onPressed: selectedParticipantIds.isEmpty
+                            ? null
+                            : _removeSelected,
                         style: FilledButton.styleFrom(
                           backgroundColor: danger,
-                          disabledBackgroundColor: danger.withValues(alpha: 0.4),
+                          disabledBackgroundColor: danger.withValues(
+                            alpha: 0.4,
+                          ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(24),
                           ),
                         ),
-                        icon: const Icon(Icons.delete_outline, color: Colors.white, size: 20),
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                         label: Text(
                           selectedParticipantIds.isEmpty
                               ? 'Remove'
@@ -420,10 +441,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
                   const SizedBox(height: 2),
                   Text(
                     '${p.points} pts · joined ${p.joinedDate}',
-                    style: const TextStyle(
-                      color: muted,
-                      fontSize: 13,
-                    ),
+                    style: const TextStyle(color: muted, fontSize: 13),
                   ),
                 ],
               ),
@@ -432,7 +450,10 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
             // Flag Tag if breaks
             if (p.breaksCount > 0)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: dangerSoft,
                   borderRadius: BorderRadius.circular(12),

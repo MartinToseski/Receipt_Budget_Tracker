@@ -285,7 +285,10 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
           hintText: hint,
           hintStyle: const TextStyle(color: muted, fontSize: 14),
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
         ),
       ),
     );

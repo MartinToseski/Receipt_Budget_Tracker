@@ -1,5 +1,5 @@
-
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -13,8 +13,7 @@ class AuthService {
     defaultValue: 'http://127.0.0.1:8000',
   );
 
-  static const FlutterSecureStorage _storage =
-      FlutterSecureStorage();
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
 
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'auth_user';
@@ -77,23 +76,150 @@ class AuthService {
     }
   }
 
-  // LOGIN
-  Future<Map<String, dynamic>> login({
+  // VERIFY EMAIL
+  Future<void> verifyEmail({
     required String email,
-    required String password,
+    required String code,
   }) async {
     try {
       final response = await http.post(
-        _endpoint('/api/login/'),
+        _endpoint('/api/verify-email/'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({'email': email.trim(), 'code': code.trim()}),
+      );
+      final data = _decodeResponse(response);
+      if (response.statusCode == 200) return;
+      if (response.statusCode == 400) {
+        throw AuthException(_errorMessage(data));
+      }
+      throw Exception(data['detail'] ?? 'Email verification failed.');
+    } on AuthException {
+      rethrow;
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    } on http.ClientException {
+      throw Exception('Unable to connect to the verification server.');
+    }
+  }
+
+  // RESEND VERIFICATION
+  Future<String> resendVerification({required String email}) async {
+    try {
+      final response = await http.post(
+        _endpoint('/api/resend-verification/'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({'email': email.trim()}),
+      );
+      final data = _decodeResponse(response);
+      if (response.statusCode == 200) {
+        return data['message']?.toString() ?? 'A new code was sent.';
+      }
+      if (response.statusCode == 400 || response.statusCode == 429) {
+        throw AuthException(_errorMessage(data));
+      }
+      throw Exception(data['detail'] ?? 'Unable to resend the code.');
+    } on AuthException {
+      rethrow;
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    } on http.ClientException {
+      throw Exception('Unable to connect to the verification server.');
+    }
+  }
+
+  // FORGOT PASSWORD
+  Future<String> requestPasswordReset({required String email}) async {
+    try {
+      final response = await http.post(
+        _endpoint('/api/forgot-password/'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode({'email': email.trim()}),
+      );
+      final data = _decodeResponse(response);
+      if (response.statusCode == 200) {
+        return data['message']?.toString() ??
+            'If an account exists for this email, password reset instructions have been sent.';
+      }
+      if (response.statusCode == 400) {
+        throw PasswordResetException(data);
+      }
+      throw Exception(data['detail'] ?? 'Unable to request a password reset.');
+    } on PasswordResetException {
+      rethrow;
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    } on http.ClientException {
+      throw Exception('Unable to connect to the password reset server.');
+    }
+  }
+
+  // RESET PASSWORD
+  Future<String> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    try {
+      final response = await http.post(
+        _endpoint('/api/reset-password/'),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
         body: jsonEncode({
           'email': email.trim(),
-          'password': password,
+          'code': code.trim(),
+          'new_password': newPassword,
+          'confirm_password': confirmPassword,
         }),
       );
+      final data = _decodeResponse(response);
+      if (response.statusCode == 200) {
+        return data['message']?.toString() ??
+            'Password changed successfully. You can now log in.';
+      }
+      if (response.statusCode == 400) {
+        throw PasswordResetException(data);
+      }
+      throw Exception(data['detail'] ?? 'Unable to reset your password.');
+    } on PasswordResetException {
+      rethrow;
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    } on http.ClientException {
+      throw Exception('Unable to connect to the password reset server.');
+    }
+  }
+
+  // LOGIN
+  Future<Map<String, dynamic>> login({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            _endpoint('/api/login/'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'email': email.trim(),
+              'password': password,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
 
       final data = _decodeResponse(response);
 
@@ -105,29 +231,23 @@ class AuthService {
           throw Exception('Invalid login response from server.');
         }
 
-        await _storage.write(
-          key: _tokenKey,
-          value: token,
-        );
-
-        await _storage.write(
-          key: _userKey,
-          value: jsonEncode(user),
-        );
+        await _storage.write(key: _tokenKey, value: token);
+        await _storage.write(key: _userKey, value: jsonEncode(user));
 
         return data;
       }
 
-      if (response.statusCode == 400 ||
-          response.statusCode == 401) {
+      if (response.statusCode == 400 || response.statusCode == 401) {
         throw AuthException(_errorMessage(data));
       }
 
-      throw Exception(
-        data['detail'] ?? 'Login failed. Please try again.',
-      );
+      throw Exception(data['detail'] ?? 'Login failed. Please try again.');
     } on AuthException {
       rethrow;
+    } on TimeoutException {
+      throw Exception(
+        'The login request timed out. Check the server connection.',
+      );
     } on FormatException {
       throw Exception('The server returned an invalid response.');
     } on http.ClientException {
@@ -192,10 +312,7 @@ class AuthService {
       if (response.statusCode == 200) {
         final user = _decodeResponse(response);
 
-        await _storage.write(
-          key: _userKey,
-          value: jsonEncode(user),
-        );
+        await _storage.write(key: _userKey, value: jsonEncode(user));
 
         return user;
       }
@@ -205,17 +322,11 @@ class AuthService {
         return null;
       }
 
-      throw Exception(
-        'Unable to verify your login session.',
-      );
+      throw Exception('Unable to verify your login session.');
     } on http.ClientException {
-      throw Exception(
-        'Unable to connect to the authentication server.',
-      );
+      throw Exception('Unable to connect to the authentication server.');
     } on FormatException {
-      throw Exception(
-        'The server returned an invalid response.',
-      );
+      throw Exception('The server returned an invalid response.');
     }
   }
 
@@ -237,16 +348,11 @@ class AuthService {
         },
       );
 
-      if (response.statusCode != 200 &&
-          response.statusCode != 401) {
-        throw Exception(
-          'Unable to log out from the server.',
-        );
+      if (response.statusCode != 200 && response.statusCode != 401) {
+        throw Exception('Unable to log out from the server.');
       }
     } on http.ClientException {
-      throw Exception(
-        'Unable to contact the server. Please try again.',
-      );
+      throw Exception('Unable to contact the server. Please try again.');
     } finally {
       await clearSession();
     }
@@ -281,15 +387,11 @@ class AuthService {
   }
 
   // DECODE SERVER RESPONSE
-  Map<String, dynamic> _decodeResponse(
-    http.Response response,
-  ) {
+  Map<String, dynamic> _decodeResponse(http.Response response) {
     final decoded = jsonDecode(response.body);
 
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException(
-        'Invalid server response.',
-      );
+      throw const FormatException('Invalid server response.');
     }
 
     return decoded;
@@ -301,15 +403,17 @@ class AuthService {
       return data['detail'].toString();
     }
 
-    return data.entries.map((entry) {
-      final value = entry.value;
+    return data.entries
+        .map((entry) {
+          final value = entry.value;
 
-      if (value is List) {
-        return value.join(' ');
-      }
+          if (value is List) {
+            return value.join(' ');
+          }
 
-      return value.toString();
-    }).join('\n');
+          return value.toString();
+        })
+        .join('\n');
   }
 }
 
@@ -330,15 +434,40 @@ class RegistrationException implements Exception {
   final Map<String, dynamic> errors;
 
   String get message {
-    return errors.entries.map((entry) {
-      final value = entry.value;
+    return errors.entries
+        .map((entry) {
+          final value = entry.value;
 
-      if (value is List) {
-        return value.join(' ');
-      }
+          if (value is List) {
+            return value.join(' ');
+          }
 
-      return value.toString();
-    }).join('\n');
+          return value.toString();
+        })
+        .join('\n');
+  }
+
+  @override
+  String toString() => message;
+}
+
+class PasswordResetException implements Exception {
+  PasswordResetException(this.errors);
+
+  final Map<String, dynamic> errors;
+
+  String get message {
+    return errors.entries
+        .map((entry) {
+          final value = entry.value;
+
+          if (value is List) {
+            return value.join(' ');
+          }
+
+          return value.toString();
+        })
+        .join('\n');
   }
 
   @override

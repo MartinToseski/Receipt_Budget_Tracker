@@ -4,10 +4,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../challenge_store.dart';
 
 class EditChallengePage extends StatefulWidget {
-  const EditChallengePage({
-    super.key,
-    required this.challenge,
-  });
+  const EditChallengePage({super.key, required this.challenge});
 
   final Challenge challenge;
 
@@ -222,10 +219,7 @@ class _EditChallengePageState extends State<EditChallengePage> {
             // Save Button
             Padding(
               padding: const EdgeInsets.all(20),
-              child: AppButton(
-                label: 'Save changes',
-                onPressed: _saveChanges,
-              ),
+              child: AppButton(label: 'Save changes', onPressed: _saveChanges),
             ),
           ],
         ),
@@ -270,7 +264,10 @@ class _EditChallengePageState extends State<EditChallengePage> {
           hintText: hint,
           hintStyle: const TextStyle(color: muted, fontSize: 14),
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
         ),
       ),
     );

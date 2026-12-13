@@ -336,6 +336,14 @@ class _InsightsApi {
   Future<http.Response>? nextReportList;
   int _chartId = 0;
   bool failReportDelete = false;
+  Map<String, dynamic> reportEmailSchedule = {
+    'enabled': false,
+    'day_of_month': 1,
+    'send_time': '09:00:00',
+    'timezone': 'Europe/Vilnius',
+    'verified_email': 'test@example.com',
+    'last_sent_at': null,
+  };
 
   Future<void> run(Future<void> Function() body) =>
       http.runWithClient(body, () => MockClient(_handle));
@@ -421,6 +429,11 @@ class _InsightsApi {
         final pending = nextReportList;
         nextReportList = null;
         return pending ?? _json(_reports.values.toList());
+      case 'report-email-schedule':
+        if (method == 'PUT') {
+          reportEmailSchedule = {...reportEmailSchedule, ...body()};
+        }
+        return _json(reportEmailSchedule);
       default:
         return http.Response('Unknown endpoint', 404);
     }

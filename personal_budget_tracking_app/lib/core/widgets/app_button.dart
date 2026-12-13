@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 class AppButton extends StatelessWidget {
@@ -36,10 +35,7 @@ class AppButton extends StatelessWidget {
                 Icon(icon, size: 19),
                 const SizedBox(width: 9),
               ],
-              Text(
-                label,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
             ],
           );
 

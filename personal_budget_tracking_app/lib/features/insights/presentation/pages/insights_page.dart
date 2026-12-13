@@ -7,10 +7,7 @@ import '../../data/spending_analysis_service.dart';
 
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/widgets/user_profile_avatar.dart';
-import '../../../categories/presentation/pages/categories_page.dart';
-import '../../../expense_input/presentation/pages/expense_list_page.dart';
-import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
-import '../../../challenges/presentation/pages/challenges_page.dart';
+import '../../../../core/widgets/app_bottom_nav.dart';
 
 const _green = Color(0xFF08785C);
 const _muted = Color(0xFF74817B);
@@ -156,97 +153,7 @@ class _InsightsPageState extends State<InsightsPage> {
         ),
       ),
     ),
-    bottomNavigationBar: SafeArea(
-      child: Container(
-        color: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children:
-              [
-                    TextButton(
-                      onPressed: () => Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ExpenseListPage(),
-                        ),
-                      ),
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.receipt_long_outlined, color: _muted),
-                          Text(
-                            'Expenses',
-                            style: TextStyle(fontSize: 10, color: _muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CategoryIndex(),
-                        ),
-                      ),
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.sell_outlined, color: _muted),
-                          Text(
-                            'Categories',
-                            style: TextStyle(fontSize: 10, color: _muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton.filled(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ScanReceiptPage(),
-                        ),
-                      ),
-                      icon: const Icon(Icons.document_scanner_outlined),
-                    ),
-                    const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.bar_chart, color: _green),
-                        Text(
-                          'Insights',
-                          style: TextStyle(fontSize: 10, color: _green),
-                        ),
-                      ],
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ChallengesPage(),
-                        ),
-                      ),
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.emoji_events_outlined, color: _muted),
-                          Text(
-                            'Challenges',
-                            style: TextStyle(fontSize: 10, color: _muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ]
-                  .map(
-                    (item) => Expanded(
-                      child: FittedBox(fit: BoxFit.scaleDown, child: item),
-                    ),
-                  )
-                  .toList(),
-        ),
-      ),
-    ),
+    bottomNavigationBar: const AppBottomNav(current: AppTab.insights),
   );
 
   List<Widget> dashboard() => [
@@ -538,6 +445,8 @@ class _InsightsPageState extends State<InsightsPage> {
               );
       },
     ),
+    const SizedBox(height: 16),
+    const _MonthlyReportEmailSettings(),
   ];
 
   Widget _reportCard(MonthlyReport report) {
@@ -591,6 +500,185 @@ class _InsightsPageState extends State<InsightsPage> {
       ),
     );
   }
+}
+
+class _MonthlyReportEmailSettings extends StatefulWidget {
+  const _MonthlyReportEmailSettings();
+
+  @override
+  State<_MonthlyReportEmailSettings> createState() =>
+      _MonthlyReportEmailSettingsState();
+}
+
+class _MonthlyReportEmailSettingsState
+    extends State<_MonthlyReportEmailSettings> {
+  late Future<MonthlyReportEmailSchedule> _schedule = _service
+      .reportEmailSchedule();
+  MonthlyReportEmailSchedule? _current;
+  bool _enabled = false;
+  int _day = 1;
+  TimeOfDay _time = const TimeOfDay(hour: 9, minute: 0);
+  bool _saving = false;
+  String? _error;
+
+  void _apply(MonthlyReportEmailSchedule schedule) {
+    if (_current != null) return;
+    _current = schedule;
+    _enabled = schedule.enabled;
+    _day = schedule.dayOfMonth;
+    _time = TimeOfDay(
+      hour: schedule.sendTime.hour,
+      minute: schedule.sendTime.minute,
+    );
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final saved = await _service.saveReportEmailSchedule(
+        MonthlyReportEmailSchedule(
+          enabled: _enabled,
+          dayOfMonth: _day,
+          sendTime: TimeOfDayValue(_time.hour, _time.minute),
+          timezone: _current?.timezone ?? 'Europe/Vilnius',
+          verifiedEmail: _current?.verifiedEmail ?? '',
+          lastSentAt: _current?.lastSentAt,
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          _current = saved;
+          _saving = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Monthly report email settings saved.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = _errorText(error, 'Unable to save report email settings.');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _panel(
+    FutureBuilder<MonthlyReportEmailSchedule>(
+      future: _schedule,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const SizedBox.shrink();
+        }
+        if (snapshot.hasError) {
+          return _ApiError(
+            message: _errorText(
+              snapshot.error,
+              'Unable to load report email settings.',
+            ),
+            retry: () => setState(() {
+              _current = null;
+              _schedule = _service.reportEmailSchedule();
+            }),
+          );
+        }
+        final schedule = snapshot.requireData;
+        _apply(schedule);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Monthly report email',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              schedule.verifiedEmail.isEmpty
+                  ? 'Verify your email to receive automatic reports.'
+                  : 'Reports will be sent to: ${schedule.verifiedEmail}',
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Schedule times use Lithuania local time (Europe/Vilnius), including daylight saving time.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Send automatically'),
+              value: _enabled,
+              onChanged: _saving
+                  ? null
+                  : (value) => setState(() => _enabled = value),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<int>(
+                    initialValue: _day,
+                    decoration: const InputDecoration(
+                      labelText: 'Day of month',
+                    ),
+                    items: [
+                      for (var day = 1; day <= 31; day++)
+                        DropdownMenuItem(value: day, child: Text('$day')),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) {
+                            if (value != null) setState(() => _day = value);
+                          },
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Time of day'),
+                    subtitle: Text(_time.format(context)),
+                    onTap: _saving
+                        ? null
+                        : () async {
+                            final picked = await showTimePicker(
+                              context: context,
+                              initialTime: _time,
+                            );
+                            if (picked != null && mounted) {
+                              setState(() => _time = picked);
+                            }
+                          },
+                  ),
+                ),
+              ],
+            ),
+            const Text(
+              'If a month has fewer days, day 31 uses that month\'s last day. Reports cover the previous completed month.',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            if (_error != null) ...[
+              Text(_error!, style: const TextStyle(color: Colors.red)),
+              const SizedBox(height: 8),
+            ],
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Save'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 String _generatedAt(BuildContext context, DateTime date) =>

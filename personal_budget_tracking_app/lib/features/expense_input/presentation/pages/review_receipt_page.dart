@@ -1,340 +1,649 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
+import '../../data/receipt_service.dart';
+import '../../models/expense_model.dart';
 import 'expense_ui.dart';
 
-class _ScannedItem {
-  const _ScannedItem(
-    this.name,
-    this.quantity,
-    this.amount, {
-    this.lowConfidence = false,
-  });
+class _ReceiptDraftItem {
+  _ReceiptDraftItem({
+    required String productName,
+    required String quantity,
+    required String unitPrice,
+  }) : productName = TextEditingController(text: productName),
+       quantity = TextEditingController(text: quantity),
+       unitPrice = TextEditingController(text: unitPrice),
+       totalPrice = TextEditingController() {
+    updateLineTotal();
+  }
 
-  final String name;
-  final String quantity;
-  final double amount;
-  final bool lowConfidence;
+  final TextEditingController productName;
+  final TextEditingController quantity;
+  final TextEditingController unitPrice;
+  final TextEditingController totalPrice;
+
+  factory _ReceiptDraftItem.fromJson(Map<String, dynamic> json) {
+    final quantity = json['quantity']?.toString() ?? '1';
+    var unitPrice = json['unit_price']?.toString() ?? '';
+    final count = _parseNumber(quantity);
+    final printed = _parseNumber(json['total_price']?.toString() ?? '');
+    if (unitPrice.isEmpty && count != null && count > 0 && printed != null) {
+      final impliedPrice = (printed / count).toStringAsFixed(4);
+      if (calculateLineTotal(count, _parseNumber(impliedPrice)) == printed) {
+        unitPrice = impliedPrice;
+      }
+    }
+    return _ReceiptDraftItem(
+      productName: json['product_name']?.toString() ?? '',
+      quantity: quantity,
+      unitPrice: unitPrice,
+    );
+  }
+
+  void dispose() {
+    productName.dispose();
+    quantity.dispose();
+    unitPrice.dispose();
+    totalPrice.dispose();
+  }
+
+  double? get lineTotal => calculateLineTotal(
+    _parseNumber(quantity.text),
+    _parseNumber(unitPrice.text),
+  );
+
+  void updateLineTotal() {
+    totalPrice.text = lineTotal?.toStringAsFixed(2) ?? '';
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'product_name': productName.text.trim(),
+      'quantity': _parseNumber(quantity.text)?.toString(),
+      'unit_price': _parseNumber(unitPrice.text)?.toString(),
+      'total_price': lineTotal?.toStringAsFixed(2),
+      'category': '',
+    };
+  }
 }
 
-const _scannedItems = [
-  _ScannedItem('Milk 2.5% 1 L', '×2', 2.38),
-  _ScannedItem('Chicken fillet', '0.82 kg', 7.37),
-  _ScannedItem('Dish soap', '×1', 2.49),
-  _ScannedItem('Ground coffee', '×1', 6.99, lowConfidence: true),
-  _ScannedItem('Bread', '×1', 1.29),
-  _ScannedItem('Apples 1 kg', '×1', 1.89),
-  _ScannedItem('Cheese', '×1', 4.59),
-  _ScannedItem('Bananas', '×1', 1.68),
-  _ScannedItem('Yogurt', '×1', 5.49),
-];
+double? _parseNumber(String value) {
+  final cleaned = value.trim().replaceAll(',', '.');
 
-/// 09 Review scanned receipt (OCR) — sample data only.
+  if (cleaned.isEmpty) return null;
+
+  final parsed = double.tryParse(cleaned);
+
+  if (parsed == null || !parsed.isFinite) return null;
+
+  return parsed;
+}
+
 class ReviewReceiptPage extends StatefulWidget {
-  const ReviewReceiptPage({super.key});
+  const ReviewReceiptPage({super.key, required this.receiptData, this.image});
+
+  final Map<String, dynamic> receiptData;
+  final XFile? image;
 
   @override
   State<ReviewReceiptPage> createState() => _ReviewReceiptPageState();
 }
 
 class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
-  static const _initiallyVisible = 4;
-  bool _showAll = false;
+  final ReceiptService _receiptService = ReceiptService();
 
-  // Pre-filled with the sample OCR result.
-  final _merchantController = TextEditingController(text: 'Maxima');
-  final _totalController = TextEditingController(text: '34.17');
-  final _dateController = TextEditingController(text: '8 Nov 2026, 12:41');
+  late final TextEditingController _merchantController;
+  late final double? _printedTotal;
+  late final TextEditingController _dateController;
+  late final TextEditingController _currencyController;
+  Future<Uint8List>? _imageBytes;
+
+  late final int? _receiptId;
+  late final List<_ReceiptDraftItem> _items;
+  late final List<String> _warnings;
+
+  bool _isSaving = false;
+  String? _category;
+
+  String get _currency => _currencyController.text.trim().toUpperCase();
+
+  @override
+  void initState() {
+    super.initState();
+
+    final data = widget.receiptData;
+    _imageBytes = widget.image?.readAsBytes();
+    final extractedCurrency = data['currency']?.toString() ?? '';
+    _currencyController = TextEditingController(
+      text: isCurrencyCode(extractedCurrency) ? extractedCurrency : 'EUR',
+    )..addListener(_refreshSummary);
+
+    _receiptId = int.tryParse(data['receipt_id']?.toString() ?? '');
+
+    _merchantController = TextEditingController(
+      text: data['merchant']?.toString() ?? '',
+    );
+
+    _printedTotal = _parseNumber(data['total']?.toString() ?? '');
+
+    _dateController = TextEditingController(
+      text: data['date']?.toString() ?? '',
+    );
+
+    final rawItems = data['items'] as List? ?? [];
+
+    _items = rawItems
+        .whereType<Map>()
+        .map(
+          (item) => _ReceiptDraftItem.fromJson(Map<String, dynamic>.from(item)),
+        )
+        .toList();
+
+    _warnings = (data['warnings'] as List? ?? [])
+        .map((warning) => warning.toString())
+        .toList();
+
+    if (data['error'] != null) {
+      _warnings.add(data['error'].toString());
+    }
+
+    for (final item in _items) {
+      _attachItemListeners(item);
+    }
+  }
+
+  void _attachItemListeners(_ReceiptDraftItem item) {
+    item.totalPrice.addListener(_refreshSummary);
+  }
+
+  void _refreshSummary() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
     _merchantController.dispose();
-    _totalController.dispose();
     _dateController.dispose();
+    _currencyController.dispose();
+
+    for (final item in _items) {
+      item.dispose();
+    }
+
     super.dispose();
   }
 
-  void _save() {
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-    // Close the review page and the scanner behind it.
-    navigator
-      ..pop()
-      ..pop();
-    // 16 Auto-categorised toast (demo: the receipt is not really saved).
-    final detail =
-        '${_merchantController.text} · €${_totalController.text} sorted automatically';
-    showCategorisedToast(
-      messenger,
-      category: 'Groceries',
-      detail: detail,
-      onChange: () async {
-        // The review page is gone; open the picker from the page now shown.
-        final picked = await showCategoryPicker(
-          navigator.overlay!.context,
-          current: 'Groceries',
-        );
-        if (picked != null) {
-          showCategorisedToast(messenger, category: picked, detail: detail);
-        }
-      },
+  double get _itemsTotal {
+    return _items.fold<double>(0, (total, item) {
+      return total + (item.lineTotal ?? 0);
+    });
+  }
+
+  bool get _hasIncompleteLineTotals {
+    return _items.any((item) => item.lineTotal == null);
+  }
+
+  Future<void> _pickDate() async {
+    final current = DateTime.tryParse(_dateController.text) ?? DateTime.now();
+    final picked = await pickExpenseDate(context, current);
+
+    if (picked == null || !mounted) return;
+
+    setState(() {
+      _dateController.text = picked.toIso8601String().substring(0, 10);
+    });
+  }
+
+  Future<void> _pickCategory() async {
+    final picked = await showCategoryPicker(context, current: _category);
+    if (mounted && picked != null) setState(() => _category = picked);
+  }
+
+  void _addItem() {
+    final item = _ReceiptDraftItem(
+      productName: '',
+      quantity: '1',
+      unitPrice: '',
     );
+
+    _attachItemListeners(item);
+
+    setState(() {
+      _items.add(item);
+    });
+  }
+
+  void _removeItem(int index) {
+    setState(() {
+      _items[index].dispose();
+      _items.removeAt(index);
+    });
+  }
+
+  Future<void> _save() async {
+    if (_isSaving) return;
+
+    if (_receiptId == null) {
+      _showError('Receipt identifier is missing. Upload the image again.');
+      return;
+    }
+
+    final merchant = _merchantController.text.trim();
+    final date = DateTime.tryParse(_dateController.text.trim());
+    final amount = _itemsTotal;
+
+    if (merchant.isEmpty) {
+      _showError('Enter the merchant name.');
+      return;
+    }
+
+    if (date == null) {
+      _showError('Enter a valid receipt date.');
+      return;
+    }
+
+    if (!isCurrencyCode(_currency)) {
+      _showError('Enter a three-letter currency code.');
+      return;
+    }
+
+    if (_items.length > 200) {
+      _showError('A receipt cannot contain more than 200 items.');
+      return;
+    }
+
+    final itemData = <Map<String, dynamic>>[];
+
+    for (final item in _items) {
+      final name = item.productName.text.trim();
+      final quantity = _parseNumber(item.quantity.text);
+      final unitPrice = _parseNumber(item.unitPrice.text);
+      final totalPrice = item.lineTotal;
+
+      if (name.isEmpty) {
+        _showError('Every item needs a product name.');
+        return;
+      }
+
+      if (quantity == null || quantity <= 0) {
+        _showError('Enter a valid quantity for "$name".');
+        return;
+      }
+
+      if (item.unitPrice.text.trim().isNotEmpty &&
+          (unitPrice == null || unitPrice < 0)) {
+        _showError('Enter a valid unit price for "$name".');
+        return;
+      }
+
+      if (totalPrice == null) {
+        _showError('Enter a unit price for "$name".');
+        return;
+      }
+
+      itemData.add(item.toJson());
+    }
+
+    if (!amount.isFinite || amount <= 0) {
+      _showError('Add receipt items with a total greater than zero.');
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    try {
+      final saved = await _receiptService.saveReceipt(
+        receiptId: _receiptId,
+        merchant: merchant,
+        date: _dateController.text.trim(),
+        amount: amount,
+        currency: _currency,
+        category: _category ?? '',
+        items: itemData,
+      );
+
+      if (!mounted) return;
+
+      Navigator.pop(context, ExpenseRecord.fromJson(saved));
+    } catch (error) {
+      if (mounted) {
+        _showError('Could not save receipt: $error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
-    final visibleItems = _showAll
-        ? _scannedItems
-        : _scannedItems.take(_initiallyVisible).toList();
+    final printedTotal = _printedTotal;
+    final difference = printedTotal == null ? null : printedTotal - _itemsTotal;
 
-    return BubbleInputTheme(
-      child: Scaffold(
-        appBar: expenseAppBar(
-          toolbarHeight: 64,
-          title: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Check receipt'),
-              SizedBox(height: 2),
-              Text(
-                'Correct anything we misread',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  color: ExpenseColors.muted,
+    return PopScope(
+      canPop: !_isSaving,
+      child: BubbleInputTheme(
+        child: Scaffold(
+          appBar: expenseAppBar(
+            toolbarHeight: 64,
+            title: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Check receipt'),
+                SizedBox(height: 2),
+                Text(
+                  'Correct anything we misread',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: ExpenseColors.muted,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 500),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildSummaryBanner(),
-
-                    const SizedBox(height: 22),
-
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          body: AbsorbPointer(
+            absorbing: _isSaving,
+            child: SafeArea(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(22, 8, 22, 24),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 500),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          flex: 3,
-                          child: AppTextField(
-                            label: 'Merchant',
-                            prefixIcon: Icons.storefront_outlined,
-                            controller: _merchantController,
+                        if (_imageBytes != null)
+                          FutureBuilder<Uint8List>(
+                            future: _imageBytes,
+                            builder: (context, snapshot) => snapshot.hasData
+                                ? Padding(
+                                    padding: const EdgeInsets.only(bottom: 16),
+                                    child: Image.memory(
+                                      snapshot.data!,
+                                      height: 180,
+                                      semanticLabel: 'Uploaded receipt',
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
                           ),
+                        _buildSummary(difference),
+                        const SizedBox(height: 20),
+                        AppTextField(
+                          label: 'Merchant',
+                          prefixIcon: Icons.storefront_outlined,
+                          controller: _merchantController,
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: AppTextField(
-                            label: 'Total',
-                            prefixIcon: Icons.euro,
-                            keyboardType: const TextInputType.numberWithOptions(
-                              decimal: true,
+                        const SizedBox(height: 16),
+                        AppTextField(
+                          label: 'Currency',
+                          hint: 'EUR',
+                          controller: _currencyController,
+                        ),
+                        const SizedBox(height: 16),
+                        InkWell(
+                          onTap: _pickDate,
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'Date',
+                              prefixIcon: Icon(Icons.calendar_today_outlined),
+                              border: OutlineInputBorder(),
                             ),
-                            controller: _totalController,
+                            child: Text(
+                              _dateController.text.isEmpty
+                                  ? 'Select date'
+                                  : _dateController.text,
+                            ),
                           ),
                         ),
+                        const SizedBox(height: 16),
+                        AppPickerField(
+                          label: 'Category',
+                          prefixIcon: Icons.sell_outlined,
+                          hint: 'Assigned automatically',
+                          value: _category,
+                          onTap: _pickCategory,
+                        ),
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            const Expanded(child: FieldLabel('Items')),
+                            TextButton.icon(
+                              onPressed: _isSaving ? null : _addItem,
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Add item'),
+                            ),
+                          ],
+                        ),
+                        if (_items.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 18),
+                            child: Text(
+                              'Add an item to calculate the total.',
+                              style: TextStyle(color: ExpenseColors.muted),
+                            ),
+                          ),
+                        for (var i = 0; i < _items.length; i++)
+                          _buildItemEditor(i),
+                        if (_warnings.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          _buildWarnings(),
+                        ],
                       ],
                     ),
-
-                    const SizedBox(height: 18),
-
-                    AppTextField(
-                      label: 'Date',
-                      prefixIcon: Icons.calendar_today_outlined,
-                      controller: _dateController,
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    const FieldLabel('Items'),
-                    for (final item in visibleItems) _ScannedItemTile(item: item),
-
-                    if (!_showAll)
-                      Center(
-                        child: TextButton(
-                          onPressed: () => setState(() => _showAll = true),
-                          child: Text(
-                            '+ ${_scannedItems.length - _initiallyVisible} more items',
-                          ),
-                        ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          bottomNavigationBar: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: ExpenseColors.divider)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        label: 'Discard',
+                        isOutlined: true,
+                        onPressed: _isSaving
+                            ? null
+                            : () => Navigator.pop(context),
                       ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: AppButton(
+                        label: _isSaving ? 'Saving...' : 'Save expense',
+                        icon: Icons.check,
+                        onPressed: _isSaving ? null : _save,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
           ),
         ),
-        bottomNavigationBar: _buildBottomBar(),
       ),
     );
   }
 
-  Widget _buildSummaryBanner() {
+  Widget _buildSummary(double? difference) {
+    final matches = difference != null && difference.abs() < 0.01;
+
+    String message;
+
+    if (_items.isEmpty) {
+      message = 'Add receipt items to calculate the total.';
+    } else if (_hasIncompleteLineTotals) {
+      message = 'Enter any missing unit prices before saving.';
+    } else if (difference == null) {
+      message = 'Check that every purchased item is listed.';
+    } else if (matches) {
+      message = 'The totals match.';
+    } else {
+      message =
+          'Difference ${formatExpenseAmount(difference.abs(), _currency)}. '
+          'Check the item amounts and any discounts.';
+    }
+
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: ExpenseColors.greenSoft,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 34,
-            height: 44,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: const Icon(
-              Icons.receipt_long_outlined,
-              size: 18,
-              color: ExpenseColors.muted,
+          Text(
+            'Total from items ${formatExpenseAmount(_itemsTotal, _currency)}',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          if (_printedTotal case final total?)
+            Text('Printed total ${formatExpenseAmount(total, _currency)}'),
+          Text(
+            '${_items.length} items',
+            style: const TextStyle(
+              color: ExpenseColors.green,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${_scannedItems.length} items found',
-                  style: const TextStyle(
-                    color: ExpenseColors.green,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  'Totals match the receipt',
-                  style: TextStyle(color: ExpenseColors.green, fontSize: 11),
-                ),
-              ],
-            ),
+          const SizedBox(height: 5),
+          Text(
+            message,
+            style: const TextStyle(color: ExpenseColors.dark, fontSize: 12),
           ),
-          const Icon(Icons.check, color: ExpenseColors.green, size: 22),
         ],
       ),
     );
   }
 
-  Widget _buildBottomBar() {
+  Widget _buildWarnings() {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: ExpenseColors.divider)),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ExpenseColors.amberSoft,
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
             children: [
-              Expanded(
-                child: AppButton(
-                  label: 'Retake',
-                  isOutlined: true,
-                  onPressed: () => Navigator.pop(context),
-                ),
+              Icon(
+                Icons.warning_amber_rounded,
+                color: ExpenseColors.amber,
+                size: 18,
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppButton(
-                  label: 'Save expense',
-                  icon: Icons.check,
-                  onPressed: _save,
+              SizedBox(width: 6),
+              Text(
+                'Review required',
+                style: TextStyle(
+                  color: ExpenseColors.amber,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: 6),
+          for (final warning in _warnings)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                '• $warning',
+                style: const TextStyle(color: ExpenseColors.dark, fontSize: 12),
+              ),
+            ),
+        ],
       ),
     );
   }
-}
 
-class _ScannedItemTile extends StatelessWidget {
-  const _ScannedItemTile({required this.item});
-
-  final _ScannedItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final low = item.lowConfidence;
+  Widget _buildItemEditor(int index) {
+    final item = _items[index];
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      key: ObjectKey(item),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: low ? ExpenseColors.amberSoft : Colors.white,
+        color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: low ? ExpenseColors.amber : ExpenseColors.border,
-          width: low ? 1.5 : 1,
-        ),
+        border: Border.all(color: ExpenseColors.border),
       ),
-      child: Row(
+      child: Column(
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.name,
-                  style: const TextStyle(
-                    color: ExpenseColors.dark,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
+          Row(
+            children: [
+              Expanded(
+                child: AppTextField(
+                  label: 'Product name',
+                  hint: 'e.g. Milk 2.5% 1 L',
+                  controller: item.productName,
                 ),
-                if (low) ...[
-                  const SizedBox(height: 3),
-                  const Row(
-                    children: [
-                      Icon(
-                        Icons.warning_amber_rounded,
-                        size: 13,
-                        color: ExpenseColors.amber,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'Low confidence — check it',
-                        style: TextStyle(color: ExpenseColors.amber, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-          Text(
-            item.quantity,
-            style: const TextStyle(color: ExpenseColors.muted, fontSize: 11),
-          ),
-          const SizedBox(width: 16),
-          SizedBox(
-            width: 52,
-            child: Text(
-              formatEuro(item.amount),
-              textAlign: TextAlign.end,
-              style: const TextStyle(
-                color: ExpenseColors.dark,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
               ),
-            ),
+              IconButton(
+                tooltip: 'Remove item',
+                onPressed: _isSaving ? null : () => _removeItem(index),
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: ExpenseColors.danger,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: AppTextField(
+                  label: 'Quantity',
+                  hint: '1',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  controller: item.quantity,
+                  onChanged: (_) => item.updateLineTotal(),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: AppTextField(
+                  label: 'Unit price',
+                  hint: 'Unknown',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  controller: item.unitPrice,
+                  onChanged: (_) => item.updateLineTotal(),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          AppTextField(
+            label: 'Line total',
+            hint: 'Unknown',
+            readOnly: true,
+            controller: item.totalPrice,
           ),
         ],
       ),

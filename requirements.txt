@@ -1,0 +1,7 @@
+Django==6.0.5
+djangorestframework==3.17.1
+django-cors-headers==4.9.0
+psycopg[binary]==3.3.9
+Pillow==12.2.0
+pytesseract
+requests==2.32.5

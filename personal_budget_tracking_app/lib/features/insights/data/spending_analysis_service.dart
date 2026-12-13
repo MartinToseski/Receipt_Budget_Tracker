@@ -100,6 +100,53 @@ class MonthlyReport {
   final SpendingAnalysis analysis;
 }
 
+class MonthlyReportEmailSchedule {
+  MonthlyReportEmailSchedule({
+    required this.enabled,
+    required this.dayOfMonth,
+    required this.sendTime,
+    required this.timezone,
+    required this.verifiedEmail,
+    this.lastSentAt,
+  });
+
+  MonthlyReportEmailSchedule.fromJson(Map<String, dynamic> json)
+    : enabled = json['enabled'] as bool? ?? false,
+      dayOfMonth = json['day_of_month'] as int? ?? 1,
+      sendTime = _parseTime(json['send_time']?.toString() ?? '09:00:00'),
+      timezone = json['timezone']?.toString() ?? 'Europe/Vilnius',
+      verifiedEmail = json['verified_email']?.toString() ?? '',
+      lastSentAt = json['last_sent_at'] == null
+          ? null
+          : DateTime.parse(json['last_sent_at'] as String).toLocal();
+
+  final bool enabled;
+  final int dayOfMonth;
+  final TimeOfDayValue sendTime;
+  final String timezone, verifiedEmail;
+  final DateTime? lastSentAt;
+
+  Map<String, Object> toJson() => {
+    'enabled': enabled,
+    'day_of_month': dayOfMonth,
+    'send_time':
+        '${sendTime.hour.toString().padLeft(2, '0')}:${sendTime.minute.toString().padLeft(2, '0')}:00',
+  };
+
+  static TimeOfDayValue _parseTime(String value) {
+    final parts = value.split(':');
+    return TimeOfDayValue(
+      int.tryParse(parts.first) ?? 9,
+      int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0,
+    );
+  }
+}
+
+class TimeOfDayValue {
+  const TimeOfDayValue(this.hour, this.minute);
+  final int hour, minute;
+}
+
 class SpendingAnalysisService {
   const SpendingAnalysisService();
 
@@ -161,6 +208,21 @@ class SpendingAnalysisService {
           body: {'month': month.month, 'year': month.year},
         ) as Map<String, dynamic>,
       );
+
+  Future<MonthlyReportEmailSchedule> reportEmailSchedule() async =>
+      MonthlyReportEmailSchedule.fromJson(
+        await _request('report-email-schedule/') as Map<String, dynamic>,
+      );
+
+  Future<MonthlyReportEmailSchedule> saveReportEmailSchedule(
+    MonthlyReportEmailSchedule schedule,
+  ) async => MonthlyReportEmailSchedule.fromJson(
+    await _request(
+      'report-email-schedule/',
+      method: 'PUT',
+      body: schedule.toJson(),
+    ) as Map<String, dynamic>,
+  );
 
   Future<Object?> _request(
     String path, {

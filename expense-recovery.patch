@@ -1,0 +1,293 @@
+diff --git a/be/api/models.py b/be/api/models.py
+index de3c43c..237cd4d 100644
+--- a/be/api/models.py
++++ b/be/api/models.py
+@@ -1,26 +1,30 @@
+-
+ from django.conf import settings
+ from django.db import models
++from django.db.models import Q
+ from django.db.models.functions import Lower
+ 
+ 
+ class Expense(models.Model):
++    class Source(models.TextChoices):
++        MANUAL = "manual", "Manual"
++        RECEIPT = "receipt", "Receipt"
++        RECURRING = "recurring", "Recurring"
++
+     user = models.ForeignKey(
+         settings.AUTH_USER_MODEL,
+         on_delete=models.CASCADE,
+         related_name="expenses",
+     )
+-
+     merchant = models.CharField(max_length=255)
+     amount = models.DecimalField(max_digits=12, decimal_places=2)
+     date = models.DateField()
+-    category = models.CharField(
+-        max_length=100,
+-        blank=True,
+-        default="",
+-    )
++    category = models.CharField(max_length=100, blank=True, default="")
+     recurring = models.BooleanField(default=False)
+-
++    source = models.CharField(
++        max_length=20,
++        choices=Source.choices,
++        default=Source.MANUAL,
++    )
+     created_at = models.DateTimeField(auto_now_add=True)
+     updated_at = models.DateTimeField(auto_now=True)
+ 
+@@ -37,15 +41,29 @@ class ExpenseItem(models.Model):
+         on_delete=models.CASCADE,
+         related_name="items",
+     )
+-
+-    name = models.CharField(max_length=255)
+-    detail = models.CharField(max_length=255, blank=True, default="")
+-    amount = models.DecimalField(max_digits=12, decimal_places=2)
+-    category = models.CharField(
+-        max_length=100,
++    product_name = models.CharField(max_length=255)
++    quantity = models.DecimalField(
++        max_digits=12,
++        decimal_places=3,
++        default=1,
++    )
++    unit_price = models.DecimalField(
++        max_digits=12,
++        decimal_places=4,
++        null=True,
++        blank=True,
++    )
++    total_price = models.DecimalField(
++        max_digits=12,
++        decimal_places=2,
++        null=True,
+         blank=True,
+-        default="",
+     )
++    category = models.CharField(max_length=100, blank=True, default="")
++
++    # Retained to preserve historical information from the old schema.
++    # New receipt items should use quantity/unit_price instead.
++    detail = models.CharField(max_length=255, blank=True, default="")
+     is_summary = models.BooleanField(default=False)
+ 
+     created_at = models.DateTimeField(auto_now_add=True)
+@@ -54,12 +72,100 @@ class ExpenseItem(models.Model):
+         ordering = ["id"]
+ 
+     def __str__(self):
+-        return f"{self.name} - {self.amount}"
++        return f"{self.product_name} - {self.total_price}"
+ 
+ 
+-class Category(models.Model):
+-    """«entity» Category (robustness diagrams UC1–UC6). Fields follow the team's DB schema."""
++class Receipt(models.Model):
++    class Status(models.TextChoices):
++        UPLOADED = "uploaded", "Uploaded"
++        PROCESSED = "processed", "Processed"
++        FAILED = "failed", "Failed"
++        SAVED = "saved", "Saved"
+ 
++    user = models.ForeignKey(
++        settings.AUTH_USER_MODEL,
++        on_delete=models.CASCADE,
++        related_name="receipts",
++    )
++    expense = models.OneToOneField(
++        Expense,
++        on_delete=models.SET_NULL,
++        null=True,
++        blank=True,
++        related_name="receipt",
++    )
++    image = models.ImageField(upload_to="receipts/%Y/%m/")
++    ocr_text = models.TextField(blank=True, default="")
++    extracted_data = models.JSONField(default=dict, blank=True)
++    status = models.CharField(
++        max_length=20,
++        choices=Status.choices,
++        default=Status.UPLOADED,
++    )
++    processing_error = models.CharField(max_length=500, blank=True, default="")
++    created_at = models.DateTimeField(auto_now_add=True)
++    updated_at = models.DateTimeField(auto_now=True)
++
++    def __str__(self):
++        return f"Receipt {self.pk} ({self.status})"
++
++
++class RecurringExpense(models.Model):
++    class Frequency(models.TextChoices):
++        WEEKLY = "weekly", "Weekly"
++        MONTHLY = "monthly", "Monthly"
++        YEARLY = "yearly", "Yearly"
++
++    user = models.ForeignKey(
++        settings.AUTH_USER_MODEL,
++        on_delete=models.CASCADE,
++        related_name="recurring_expenses",
++    )
++    name = models.CharField(max_length=255)
++    amount = models.DecimalField(max_digits=12, decimal_places=2)
++    category = models.CharField(max_length=100, blank=True, default="")
++    start_date = models.DateField()
++    frequency = models.CharField(max_length=20, choices=Frequency.choices)
++    next_due_date = models.DateField()
++    is_active = models.BooleanField(default=True)
++    created_at = models.DateTimeField(auto_now_add=True)
++    updated_at = models.DateTimeField(auto_now=True)
++
++    class Meta:
++        ordering = ["next_due_date", "name"]
++
++    def __str__(self):
++        return f"{self.name} ({self.frequency})"
++
++
++class RecurringExpenseOccurrence(models.Model):
++    recurring_expense = models.ForeignKey(
++        RecurringExpense,
++        on_delete=models.CASCADE,
++        related_name="occurrences",
++    )
++    expense = models.OneToOneField(
++        Expense,
++        on_delete=models.CASCADE,
++        related_name="recurring_occurrence",
++    )
++    due_date = models.DateField()
++    created_at = models.DateTimeField(auto_now_add=True)
++
++    class Meta:
++        constraints = [
++            models.UniqueConstraint(
++                fields=["recurring_expense", "due_date"],
++                name="unique_recurring_expense_occurrence",
++            ),
++        ]
++        ordering = ["-due_date"]
++
++    def __str__(self):
++        return f"{self.recurring_expense.name} - {self.due_date}"
++
++
++class Category(models.Model):
+     user = models.ForeignKey(
+         settings.AUTH_USER_MODEL,
+         on_delete=models.CASCADE,
+@@ -72,14 +178,18 @@ class Category(models.Model):
+ 
+     class Meta:
+         constraints = [
+-            models.UniqueConstraint(Lower("name"), "user", name="unique_category_name_per_user"),
++            models.UniqueConstraint(
++                Lower("name"),
++                "user",
++                name="unique_category_name_per_user",
++            ),
+             models.UniqueConstraint(
+                 fields=["user"],
+-                condition=models.Q(is_default=True),
++                condition=Q(is_default=True),
+                 name="one_default_category_per_user",
+             ),
+         ]
+         ordering = ["name"]
+ 
+     def __str__(self):
+-        return self.name
++        return self.name
+\ No newline at end of file
+diff --git a/be/api/serializers.py b/be/api/serializers.py
+index a691c4e..398b470 100644
+--- a/be/api/serializers.py
++++ b/be/api/serializers.py
+@@ -68,13 +68,15 @@ class ExpenseItemSerializer(serializers.ModelSerializer):
+         model = ExpenseItem
+         fields = [
+             "id",
+-            "name",
+-            "detail",
+-            "amount",
++            "product_name",
++            "quantity",
++            "unit_price",
++            "total_price",
+             "category",
++            "detail",
+             "is_summary",
+         ]
+-        read_only_fields = ["id"]
++        read_only_fields = ["id", "detail", "is_summary"]
+ 
+ 
+ class ExpenseSerializer(serializers.ModelSerializer):
+@@ -89,16 +91,21 @@ class ExpenseSerializer(serializers.ModelSerializer):
+             "date",
+             "category",
+             "recurring",
++            "source",
+             "items",
+             "created_at",
+             "updated_at",
+         ]
+-        read_only_fields = ["id", "created_at", "updated_at"]
++        read_only_fields = [
++            "id",
++            "source",
++            "created_at",
++            "updated_at",
++        ]
+ 
+     @transaction.atomic
+     def create(self, validated_data):
+         items_data = validated_data.pop("items", [])
+-
+         expense = Expense.objects.create(**validated_data)
+ 
+         ExpenseItem.objects.bulk_create([
+diff --git a/be/api/urls.py b/be/api/urls.py
+index e914cb6..52ff475 100644
+--- a/be/api/urls.py
++++ b/be/api/urls.py
+@@ -1,6 +1,8 @@
+ from django.urls import path, include
+ from rest_framework.routers import DefaultRouter
+ from .views import RegistrationView, LoginView, LogoutView, CurrentUserView, ExpenseViewSet
++from .receipt_views import ReceiptUploadView, ReceiptSaveView
++from .recurring_views import RecurringExpenseViewSet
+ 
+ router = DefaultRouter()
+ router.register(
+@@ -8,6 +10,11 @@ router.register(
+     ExpenseViewSet,
+     basename="expense",
+ )
++router.register(
++    "recurring-expenses",
++    RecurringExpenseViewSet,
++    basename="recurring-expense",
++)
+ 
+ urlpatterns = [
+     path("register/", RegistrationView.as_view(), name="register"),
+@@ -17,4 +24,11 @@ urlpatterns = [
+ 
+     path("", include("api.categorisation.urls")),
+     path("", include(router.urls)),
++
++    path("receipts/upload/", ReceiptUploadView.as_view(), name="receipt-upload"),
++    path(
++        "receipts/<int:receipt_id>/save/",
++        ReceiptSaveView.as_view(),
++        name="receipt-save",
++    ),
+ ]
+\ No newline at end of file

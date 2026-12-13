@@ -2,39 +2,42 @@ class ExpenseRecord {
   final int? id;
   final String merchant;
   final double amount;
+  final String currency;
   final DateTime date;
   final String category;
   final bool recurring;
   final List<ExpenseItemRecord> items;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+  final String source;
 
   const ExpenseRecord({
     required this.id,
     required this.merchant,
     required this.amount,
+    this.currency = 'EUR',
     required this.date,
     this.category = '',
     this.recurring = false,
     this.items = const [],
     this.createdAt,
     this.updatedAt,
+    this.source = 'manual',
   });
 
   factory ExpenseRecord.fromJson(Map<String, dynamic> json) {
     return ExpenseRecord(
-      id: json['id'] as int,
+      id: json['id'] as int?,
       merchant: json['merchant']?.toString() ?? '',
-      amount: double.parse(json['amount'].toString()),
+      amount: _parseDouble(json['amount']) ?? 0,
+      currency: json['currency']?.toString() ?? 'EUR',
       date: DateTime.parse(json['date'].toString()),
       category: json['category']?.toString() ?? '',
       recurring: json['recurring'] as bool? ?? false,
+      source: json['source']?.toString() ?? 'manual',
       items: (json['items'] as List<dynamic>? ?? [])
-          .map(
-            (item) => ExpenseItemRecord.fromJson(
-              item as Map<String, dynamic>,
-            ),
-          )
+          .whereType<Map<String, dynamic>>()
+          .map(ExpenseItemRecord.fromJson)
           .toList(),
       createdAt: json['created_at'] == null
           ? null
@@ -50,20 +53,29 @@ class ExpenseRecord {
       if (id != null) 'id': id,
       'merchant': merchant,
       'amount': amount.toStringAsFixed(2),
+      'currency': currency,
       'date': _formatDate(date),
       'category': category,
       'recurring': recurring,
       'items': items.map((item) => item.toJson()).toList(),
+      'source': source,
     };
   }
 
   double get calculatedTotal {
     if (items.isEmpty) return amount;
 
-    return items.fold<double>(
+    final itemTotal = items.fold<double>(
       0,
-      (total, item) => total + item.amount,
+      (total, item) => total + (item.totalPrice ?? 0),
     );
+
+    return itemTotal;
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value == null || value.toString().trim().isEmpty) return null;
+    return double.tryParse(value.toString().replaceAll(',', '.'));
   }
 
   static String _formatDate(DateTime date) {
@@ -77,39 +89,59 @@ class ExpenseRecord {
 
 class ExpenseItemRecord {
   final int? id;
-  final String name;
-  final String detail;
-  final double amount;
+  final String productName;
+  final double quantity;
+  final double? unitPrice;
+  final double? totalPrice;
   final String category;
+
+  // Legacy information retained for older expense records.
+  final String detail;
   final bool isSummary;
 
   const ExpenseItemRecord({
     this.id,
-    required this.name,
-    this.detail = '',
-    required this.amount,
+    required this.productName,
+    this.quantity = 1,
+    this.unitPrice,
+    this.totalPrice,
     this.category = '',
+    this.detail = '',
     this.isSummary = false,
   });
 
   factory ExpenseItemRecord.fromJson(Map<String, dynamic> json) {
+    double? parse(dynamic value) {
+      if (value == null || value.toString().trim().isEmpty) return null;
+      return double.tryParse(value.toString().replaceAll(',', '.'));
+    }
+
     return ExpenseItemRecord(
       id: json['id'] as int?,
-      name: json['name']?.toString() ?? '',
-      detail: json['detail']?.toString() ?? '',
-      amount: double.parse(json['amount'].toString()),
+      productName: (json['product_name'] ?? json['name'] ?? '').toString(),
+      quantity: parse(json['quantity']) ?? 1,
+      unitPrice: parse(json['unit_price']),
+      totalPrice: parse(json['total_price'] ?? json['amount']),
       category: json['category']?.toString() ?? '',
+      detail: json['detail']?.toString() ?? '',
       isSummary: json['is_summary'] as bool? ?? false,
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
-      'name': name,
-      'detail': detail,
-      'amount': amount.toStringAsFixed(2),
+      if (id != null) 'id': id,
+      'product_name': productName,
+      'quantity': quantity.toString(),
+      'unit_price': unitPrice?.toString(),
+      'total_price': totalPrice?.toString(),
       'category': category,
-      'is_summary': isSummary,
     };
   }
+
+  // Compatibility getters for existing pages that still display the old
+  // ReceiptLineItem-style properties.
+  String get name => productName;
+
+  double get amount => totalPrice ?? 0;
 }

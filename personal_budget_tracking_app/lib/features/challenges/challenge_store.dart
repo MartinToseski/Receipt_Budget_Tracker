@@ -161,7 +161,10 @@ class ChallengeStore {
     }
   }
 
-  static void removeParticipants(String challengeId, List<String> participantIds) {
+  static void removeParticipants(
+    String challengeId,
+    List<String> participantIds,
+  ) {
     final c = getById(challengeId);
     if (c != null) {
       c.participants.removeWhere((p) => participantIds.contains(p.id));
@@ -189,19 +192,93 @@ class ChallengeStore {
         totalDays: 7,
         description: 'Skip buying coffee to go for a full week. Make coffee at home or at the office instead to save money and cut waste.',
         rules: [
-          ChallengeRule(description: 'Each day without coffee purchase', points: 10, type: RuleType.success),
-          ChallengeRule(description: 'Bought coffee to go', points: -5, type: RuleType.penalty),
-          ChallengeRule(description: 'Finish all 7 days clean', points: 30, type: RuleType.bonus),
+          ChallengeRule(
+            description: 'Each day without coffee purchase',
+            points: 10,
+            type: RuleType.success,
+          ),
+          ChallengeRule(
+            description: 'Bought coffee to go',
+            points: -5,
+            type: RuleType.penalty,
+          ),
+          ChallengeRule(
+            description: 'Finish all 7 days clean',
+            points: 30,
+            type: RuleType.bonus,
+          ),
         ],
         participants: [
-          Participant(id: 'j1', name: 'Jonas', avatarLetter: 'J', avatarColor: const Color(0xFFF39A43), points: 80, joinedDate: '1 Nov'),
-          Participant(id: 'r1', name: 'Rūta', avatarLetter: 'R', avatarColor: const Color(0xFF4386D9), points: 70, joinedDate: '1 Nov'),
-          Participant(id: 's1', name: 'Sasha', avatarLetter: 'S', avatarColor: const Color(0xFF9A5BE3), points: 60, joinedDate: '2 Nov', isCurrentUser: true),
-          Participant(id: 't1', name: 'Tomas', avatarLetter: 'T', avatarColor: const Color(0xFF20A477), points: 55, joinedDate: '4 Nov'),
-          Participant(id: 'i1', name: 'Ieva', avatarLetter: 'I', avatarColor: const Color(0xFFD6577F), points: 50, joinedDate: '2 Nov'),
-          Participant(id: 'l1', name: 'Lukas', avatarLetter: 'L', avatarColor: const Color(0xFF5B6B7A), points: 40, joinedDate: '3 Nov'),
-          Participant(id: 'g1', name: 'Greta', avatarLetter: 'G', avatarColor: const Color(0xFF9C6B3E), points: 25, joinedDate: '2 Nov', breaksCount: 3, isBrokeRule: true, isSelected: true),
-          Participant(id: 'm1', name: 'Mantas', avatarLetter: 'M', avatarColor: const Color(0xFF9A5BE3), points: 20, joinedDate: '3 Nov', breaksCount: 3, isBrokeRule: true),
+          Participant(
+            id: 'j1',
+            name: 'Jonas',
+            avatarLetter: 'J',
+            avatarColor: const Color(0xFFF39A43),
+            points: 80,
+            joinedDate: '1 Nov',
+          ),
+          Participant(
+            id: 'r1',
+            name: 'Rūta',
+            avatarLetter: 'R',
+            avatarColor: const Color(0xFF4386D9),
+            points: 70,
+            joinedDate: '1 Nov',
+          ),
+          Participant(
+            id: 's1',
+            name: 'Sasha',
+            avatarLetter: 'S',
+            avatarColor: const Color(0xFF9A5BE3),
+            points: 60,
+            joinedDate: '2 Nov',
+            isCurrentUser: true,
+          ),
+          Participant(
+            id: 't1',
+            name: 'Tomas',
+            avatarLetter: 'T',
+            avatarColor: const Color(0xFF20A477),
+            points: 55,
+            joinedDate: '4 Nov',
+          ),
+          Participant(
+            id: 'i1',
+            name: 'Ieva',
+            avatarLetter: 'I',
+            avatarColor: const Color(0xFFD6577F),
+            points: 50,
+            joinedDate: '2 Nov',
+          ),
+          Participant(
+            id: 'l1',
+            name: 'Lukas',
+            avatarLetter: 'L',
+            avatarColor: const Color(0xFF5B6B7A),
+            points: 40,
+            joinedDate: '3 Nov',
+          ),
+          Participant(
+            id: 'g1',
+            name: 'Greta',
+            avatarLetter: 'G',
+            avatarColor: const Color(0xFF9C6B3E),
+            points: 25,
+            joinedDate: '2 Nov',
+            breaksCount: 3,
+            isBrokeRule: true,
+            isSelected: true,
+          ),
+          Participant(
+            id: 'm1',
+            name: 'Mantas',
+            avatarLetter: 'M',
+            avatarColor: const Color(0xFF9A5BE3),
+            points: 20,
+            joinedDate: '3 Nov',
+            breaksCount: 3,
+            isBrokeRule: true,
+          ),
         ],
       ),
       Challenge(
@@ -226,13 +303,40 @@ class ChallengeStore {
         limitAmount: '€50.00',
         pointsPerDay: 10,
         rules: [
-          ChallengeRule(description: 'Each day under €8 in groceries', points: 10, type: RuleType.success),
-          ChallengeRule(description: 'Grocery expense over daily limit', points: -5, type: RuleType.penalty),
-          ChallengeRule(description: 'Finish under €50 total', points: 30, type: RuleType.bonus),
+          ChallengeRule(
+            description: 'Each day under €8 in groceries',
+            points: 10,
+            type: RuleType.success,
+          ),
+          ChallengeRule(
+            description: 'Grocery expense over daily limit',
+            points: -5,
+            type: RuleType.penalty,
+          ),
+          ChallengeRule(
+            description: 'Finish under €50 total',
+            points: 30,
+            type: RuleType.bonus,
+          ),
         ],
         participants: [
-          Participant(id: 'm2', name: 'Milda K.', avatarLetter: 'M', avatarColor: const Color(0xFFD6577F), points: 0, joinedDate: '10 Nov'),
-          Participant(id: 's2', name: 'Sasha', avatarLetter: 'S', avatarColor: const Color(0xFF9A5BE3), points: 0, joinedDate: '11 Nov', isCurrentUser: true),
+          Participant(
+            id: 'm2',
+            name: 'Milda K.',
+            avatarLetter: 'M',
+            avatarColor: const Color(0xFFD6577F),
+            points: 0,
+            joinedDate: '10 Nov',
+          ),
+          Participant(
+            id: 's2',
+            name: 'Sasha',
+            avatarLetter: 'S',
+            avatarColor: const Color(0xFF9A5BE3),
+            points: 0,
+            joinedDate: '11 Nov',
+            isCurrentUser: true,
+          ),
         ],
       ),
       Challenge(
@@ -252,12 +356,32 @@ class ChallengeStore {
         iconColor: const Color(0xFF4386D9),
         description: 'Walk or cycle instead of paying for public transport or ride shares. Save money and stay active!',
         rules: [
-          ChallengeRule(description: 'Zero transport expenses per day', points: 10, type: RuleType.success),
-          ChallengeRule(description: 'Paid for ride or transport', points: -5, type: RuleType.penalty),
-          ChallengeRule(description: 'Walked/cycled all 12 days', points: 40, type: RuleType.bonus),
+          ChallengeRule(
+            description: 'Zero transport expenses per day',
+            points: 10,
+            type: RuleType.success,
+          ),
+          ChallengeRule(
+            description: 'Paid for ride or transport',
+            points: -5,
+            type: RuleType.penalty,
+          ),
+          ChallengeRule(
+            description: 'Walked/cycled all 12 days',
+            points: 40,
+            type: RuleType.bonus,
+          ),
         ],
         participants: [
-          Participant(id: 's3', name: 'Sasha', avatarLetter: 'S', avatarColor: const Color(0xFF9A5BE3), points: 0, joinedDate: '12 Nov', isCurrentUser: true),
+          Participant(
+            id: 's3',
+            name: 'Sasha',
+            avatarLetter: 'S',
+            avatarColor: const Color(0xFF9A5BE3),
+            points: 0,
+            joinedDate: '12 Nov',
+            isCurrentUser: true,
+          ),
         ],
       ),
       Challenge(
@@ -276,8 +400,16 @@ class ChallengeStore {
         iconColor: const Color(0xFF9A5BE3),
         description: 'Audit and cancel unused streaming or app subscriptions for the month of October.',
         rules: [
-          ChallengeRule(description: 'Reduced category total by 20%', points: 20, type: RuleType.success),
-          ChallengeRule(description: 'Cancelled at least 1 subscription', points: 50, type: RuleType.bonus),
+          ChallengeRule(
+            description: 'Reduced category total by 20%',
+            points: 20,
+            type: RuleType.success,
+          ),
+          ChallengeRule(
+            description: 'Cancelled at least 1 subscription',
+            points: 50,
+            type: RuleType.bonus,
+          ),
         ],
         participants: [],
       ),

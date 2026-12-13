@@ -3,10 +3,7 @@ import 'package:flutter/material.dart';
 import '../../challenge_store.dart';
 
 class LeaderboardPage extends StatelessWidget {
-  const LeaderboardPage({
-    super.key,
-    required this.challengeId,
-  });
+  const LeaderboardPage({super.key, required this.challengeId});
 
   final String challengeId;
 
@@ -65,10 +62,7 @@ class LeaderboardPage extends StatelessWidget {
                       if (challenge != null)
                         Text(
                           '${challenge.title} · Day ${challenge.currentDay ?? 4} of ${challenge.totalDays ?? 7}',
-                          style: const TextStyle(
-                            color: muted,
-                            fontSize: 13,
-                          ),
+                          style: const TextStyle(color: muted, fontSize: 13),
                         ),
                     ],
                   ),
@@ -136,7 +130,9 @@ class LeaderboardPage extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: border.withValues(alpha: 0.6)),
+                        border: Border.all(
+                          color: border.withValues(alpha: 0.6),
+                        ),
                       ),
                       child: ListView.separated(
                         shrinkWrap: true,
@@ -165,10 +161,7 @@ class LeaderboardPage extends StatelessWidget {
                         SizedBox(width: 6),
                         Text(
                           'Only points are shared — your purchases stay private.',
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: 13,
-                          ),
+                          style: TextStyle(color: muted, fontSize: 13),
                         ),
                       ],
                     ),
@@ -215,10 +208,7 @@ class LeaderboardPage extends StatelessWidget {
         ),
         Text(
           '${participant.points} pts',
-          style: const TextStyle(
-            color: muted,
-            fontSize: 12,
-          ),
+          style: const TextStyle(color: muted, fontSize: 12),
         ),
         const SizedBox(height: 8),
         Container(
@@ -251,7 +241,9 @@ class LeaderboardPage extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: isUser ? const Color(0xFFDCEDE5).withValues(alpha: 0.6) : Colors.transparent,
+        color: isUser
+            ? const Color(0xFFDCEDE5).withValues(alpha: 0.6)
+            : Colors.transparent,
         borderRadius: isUser ? BorderRadius.circular(16) : null,
       ),
       child: Row(
@@ -295,7 +287,10 @@ class LeaderboardPage extends StatelessWidget {
                 if (p.isBrokeRule) ...[
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
                       color: dangerSoft,
                       borderRadius: BorderRadius.circular(10),

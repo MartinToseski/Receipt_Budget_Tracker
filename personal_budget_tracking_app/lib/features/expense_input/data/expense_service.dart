@@ -5,9 +5,16 @@ import 'package:http/http.dart' as http;
 import '../../../core/services/auth_service.dart';
 import '../models/expense_model.dart';
 
+class ExpenseNotFoundException implements Exception {
+  const ExpenseNotFoundException();
+
+  @override
+  String toString() => 'Expense not found.';
+}
+
 class ExpenseService {
   ExpenseService({AuthService? authService})
-      : _authService = authService ?? const AuthService();
+    : _authService = authService ?? const AuthService();
 
   final AuthService _authService;
 
@@ -30,15 +37,8 @@ class ExpenseService {
   }
 
   dynamic _decode(http.Response response) {
-    if (response.statusCode == 204 || response.body.isEmpty) {
+    if (response.statusCode == 204) {
       return null;
-    }
-
-    final data = jsonDecode(response.body);
-
-    if (response.statusCode >= 200 &&
-        response.statusCode < 300) {
-      return data;
     }
 
     if (response.statusCode == 401) {
@@ -50,7 +50,17 @@ class ExpenseService {
     }
 
     if (response.statusCode == 404) {
-      throw Exception('Expense not found.');
+      throw const ExpenseNotFoundException();
+    }
+
+    final dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } on FormatException {
+      throw Exception('The server returned an invalid response.');
+    }
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return data;
     }
 
     throw Exception(_errorMessage(data));
@@ -62,10 +72,12 @@ class ExpenseService {
         return data['detail'].toString();
       }
 
-      return data.entries.map((entry) {
-        final value = entry.value;
-        return '$entry: ${value is List ? value.join(', ') : value}';
-      }).join('\n');
+      return data.entries
+          .map((entry) {
+            final value = entry.value;
+            return '$entry: ${value is List ? value.join(', ') : value}';
+          })
+          .join('\n');
     }
 
     return 'Something went wrong. Please try again.';
@@ -76,27 +88,25 @@ class ExpenseService {
   Future<List<ExpenseRecord>> getExpenses({
     String? dateFrom,
     String? dateTo,
+    String? category,
+    bool uncategorised = false,
   }) async {
     final params = <String, String>{};
 
     if (dateFrom != null) params['date_from'] = dateFrom;
     if (dateTo != null) params['date_to'] = dateTo;
+    if (category != null) params['category'] = category;
+    if (uncategorised) params['uncategorised'] = 'true';
 
-    final uri = _endpoint('').replace(
-      queryParameters: params.isEmpty ? null : params,
-    );
+    final uri = _endpoint('')
+        .replace(queryParameters: params.isEmpty ? null : params);
 
-    final response = await http.get(
-      uri,
-      headers: await _headers(),
-    );
+    final response = await http.get(uri, headers: await _headers());
 
     final data = _decode(response);
 
     return (data as List)
-        .map((json) => ExpenseRecord.fromJson(
-              Map<String, dynamic>.from(json),
-            ))
+        .map((json) => ExpenseRecord.fromJson(Map<String, dynamic>.from(json)))
         .toList();
   }
 
@@ -108,32 +118,24 @@ class ExpenseService {
       headers: await _headers(),
     );
 
-    return ExpenseRecord.fromJson(
-      Map<String, dynamic>.from(_decode(response)),
-    );
+    return ExpenseRecord.fromJson(Map<String, dynamic>.from(_decode(response)));
   }
 
   // CREATE EXPENSE
 
-  Future<ExpenseRecord> createExpense(
-    ExpenseRecord expense,
-  ) async {
+  Future<ExpenseRecord> createExpense(ExpenseRecord expense) async {
     final response = await http.post(
       _endpoint(''),
       headers: await _headers(),
       body: jsonEncode(expense.toJson()),
     );
 
-    return ExpenseRecord.fromJson(
-      Map<String, dynamic>.from(_decode(response)),
-    );
+    return ExpenseRecord.fromJson(Map<String, dynamic>.from(_decode(response)));
   }
 
   // UPDATE EXPENSE
 
-  Future<ExpenseRecord> updateExpense(
-    ExpenseRecord expense,
-  ) async {
+  Future<ExpenseRecord> updateExpense(ExpenseRecord expense) async {
     if (expense.id == null) {
       throw Exception('Cannot update an expense without an ID.');
     }
@@ -141,12 +143,10 @@ class ExpenseService {
     final response = await http.put(
       _endpoint('${expense.id}/'),
       headers: await _headers(),
-      body: jsonEncode(expense.toJson()),
+      body: jsonEncode(expense.toJson()..remove('recurring')),
     );
 
-    return ExpenseRecord.fromJson(
-      Map<String, dynamic>.from(_decode(response)),
-    );
+    return ExpenseRecord.fromJson(Map<String, dynamic>.from(_decode(response)));
   }
 
   // DELETE EXPENSE

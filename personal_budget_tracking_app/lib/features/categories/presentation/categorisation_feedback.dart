@@ -5,7 +5,9 @@ import '../../expense_input/models/expense_model.dart';
 import '../../expense_input/presentation/pages/expense_ui.dart';
 import '../category_store.dart';
 
-bool _hasCategory(String name) => name.trim().isNotEmpty && name.trim().toLowerCase() != uncategorised.toLowerCase();
+bool _hasCategory(String name) =>
+    name.trim().isNotEmpty &&
+    name.trim().toLowerCase() != uncategorised.toLowerCase();
 
 /// UC2 feedback: after a new expense is saved, the server categorises it in
 /// the background. This reads the expense again until it has a category.
@@ -43,12 +45,16 @@ class CategorisationFeedback {
       if (!messenger.mounted) return;
       if (_hasCategory(expense.category)) {
         final found = expense;
-        onChange?.call(); // the server changed the category: let the caller refresh
+        onChange
+            ?.call(); // the server changed the category: let the caller refresh
         showCategorisedToast(
           messenger,
           category: found.category,
-          detail: '${found.merchant} · ${formatEuro(found.amount)} sorted automatically',
-          onChange: navigator == null ? null : () => _choose(messenger, navigator, found, onChange),
+          detail:
+              '${found.merchant} · ${formatExpenseAmount(found.amount, found.currency)} sorted automatically',
+          onChange: navigator == null
+              ? null
+              : () => _choose(messenger, navigator, found, onChange),
         );
         return;
       }
@@ -63,7 +69,11 @@ class CategorisationFeedback {
           content: const Text('This expense needs a category.'),
           action: navigator == null || last == null
               ? null
-              : SnackBarAction(label: 'Choose', onPressed: () => _choose(messenger, navigator, last, onChange)),
+              : SnackBarAction(
+                  label: 'Choose',
+                  onPressed: () =>
+                      _choose(messenger, navigator, last, onChange),
+                ),
         ),
       );
   }
@@ -79,7 +89,8 @@ class CategorisationFeedback {
     final picked = await showCategoryPicker(
       overlayContext,
       current: _hasCategory(expense.category) ? expense.category : null,
-      subtitle: '${expense.merchant} · ${formatEuro(expense.amount)}',
+      subtitle:
+          '${expense.merchant} · ${formatExpenseAmount(expense.amount, expense.currency)}',
     );
     final category = picked == null ? null : CategoryStore.byName(picked);
     if (category == null || expense.id == null) return;
@@ -87,7 +98,9 @@ class CategorisationFeedback {
       await CategoryStore.service.assignToExpense(expense.id!, category.id!);
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Category updated to ${category.name}.')));
+        ..showSnackBar(
+          SnackBar(content: Text('Category updated to ${category.name}.')),
+        );
       onChange?.call();
     } on Exception catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('$e')));

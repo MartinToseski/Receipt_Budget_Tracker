@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <body style="margin:0; padding:0; background-color:#F3F6F4; color:#17231F; font-family:Arial,Helvetica,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F3F6F4; width:100%;">
+      <tr>
+        <td align="center" style="padding:24px 12px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; background-color:#FFFFFF; border:1px solid #DCE7E1; border-radius:16px;">
+            <tr>
+              <td style="padding:28px 28px 12px;">
+                <div style="font-size:20px; line-height:28px; font-weight:700; color:#08785C;">Budget Tracker</div>
+                <div style="padding-top:18px; font-size:28px; line-height:36px; font-weight:700; color:#17231F;">Monthly Spending Report</div>
+                <div style="padding-top:6px; font-size:16px; line-height:24px; color:#718078;">{{ period_label }}</div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 28px 8px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#EAF6F0; border:1px solid #BFE1D0; border-radius:12px;">
+                  <tr>
+                    <td style="padding:20px 22px;">
+                      <div style="font-size:13px; line-height:20px; color:#477060;">Total spending</div>
+                      <div style="padding-top:4px; font-size:34px; line-height:42px; font-weight:700; color:#08785C;">&euro;{{ analysis.total_spending }}</div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 28px 8px;">
+                <div style="font-size:18px; line-height:26px; font-weight:700; color:#17231F;">At a glance</div>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px; border:1px solid #E1EAE5; border-radius:12px;">
+                  <tr>
+                    <td width="50%" style="padding:14px 16px; border-bottom:1px solid #E1EAE5; border-right:1px solid #E1EAE5;">
+                      <div style="font-size:12px; line-height:18px; color:#718078;">Expenses</div>
+                      <div style="padding-top:3px; font-size:17px; line-height:24px; font-weight:700; color:#17231F;">{{ analysis.expense_count }}</div>
+                    </td>
+                    <td width="50%" style="padding:14px 16px; border-bottom:1px solid #E1EAE5;">
+                      <div style="font-size:12px; line-height:18px; color:#718078;">Average expense</div>
+                      <div style="padding-top:3px; font-size:17px; line-height:24px; font-weight:700; color:#17231F;">&euro;{{ analysis.average_spending }}</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td width="50%" style="padding:14px 16px; border-right:1px solid #E1EAE5;">
+                      <div style="font-size:12px; line-height:18px; color:#718078;">Minimum expense</div>
+                      <div style="padding-top:3px; font-size:17px; line-height:24px; font-weight:700; color:#17231F;">&euro;{{ analysis.min_spending }}</div>
+                    </td>
+                    <td width="50%" style="padding:14px 16px;">
+                      <div style="font-size:12px; line-height:18px; color:#718078;">Maximum expense</div>
+                      <div style="padding-top:3px; font-size:17px; line-height:24px; font-weight:700; color:#17231F;">&euro;{{ analysis.max_spending }}</div>
+                    </td>
+                  </tr>
+                </table>
+                <div style="margin-top:12px; padding:14px 16px; background-color:#FAFCFB; border:1px solid #E1EAE5; border-radius:12px; font-size:14px; line-height:22px; color:#17231F;">
+                  <span style="color:#718078;">Top category</span><br>
+                  <span style="font-weight:700;">{{ top_category }}</span>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 28px 8px;">
+                <div style="font-size:18px; line-height:26px; font-weight:700; color:#17231F;">Spending by category</div>
+                {% if category_rows %}
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px; border:1px solid #E1EAE5; border-radius:12px;">
+                    {% for row in category_rows %}
+                      <tr>
+                        <td style="padding:12px 14px; border-bottom:1px solid #E1EAE5; font-size:14px; line-height:20px; color:#17231F;">{{ row.category }}</td>
+                        <td align="right" style="padding:12px 14px 12px 4px; border-bottom:1px solid #E1EAE5; font-size:14px; line-height:20px; font-weight:700; color:#17231F; white-space:nowrap;">&euro;{{ row.total }}</td>
+                        <td align="right" width="58" style="padding:12px 14px 12px 4px; border-bottom:1px solid #E1EAE5; font-size:13px; line-height:20px; color:#718078; white-space:nowrap;">{{ row.percentage }}</td>
+                      </tr>
+                    {% endfor %}
+                  </table>
+                {% else %}
+                  <div style="margin-top:12px; padding:14px 16px; background-color:#FAFCFB; border:1px solid #E1EAE5; border-radius:12px; font-size:14px; line-height:22px; color:#718078;">No expenses recorded for this period.</div>
+                {% endif %}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 28px 28px;">
+                <div style="font-size:18px; line-height:26px; font-weight:700; color:#17231F;">Compared with last month</div>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px; background-color:{{ trend_background }}; border-radius:12px;">
+                  <tr>
+                    <td style="padding:16px;">
+                      <div style="font-size:16px; line-height:24px; font-weight:700; color:{{ trend_tone }};">{{ trend_label }}</div>
+                      <div style="padding-top:4px; font-size:13px; line-height:20px; color:#718078;">{{ trend_detail }}</div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="border-top:1px solid #E5ECE8; padding:20px 28px 28px;">
+                <div style="font-size:14px; line-height:20px; font-weight:700; color:#17231F;">Budget Tracker</div>
+                <div style="padding-top:8px; font-size:13px; line-height:20px; color:#718078;">This report was generated automatically based on your recorded expenses.</div>
+                <div style="padding-top:4px; font-size:13px; line-height:20px; color:#718078;">You are receiving this email because monthly reports are enabled in your Budget Tracker account.</div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
