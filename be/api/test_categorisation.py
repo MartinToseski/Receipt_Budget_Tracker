@@ -12,7 +12,8 @@ from rest_framework.test import APITestCase
 from .categorisation import llm_client
 from .categorisation.llm_client import LLMTimeout, LLMUnavailable
 from .categorisation.serializers import ICONS
-from .categorisation.service import STARTER_CATEGORIES, AutoCategorisationController
+from .categorisation.service import STARTER_CATEGORIES
+from .categorisation.views import CategoryController
 from .models import Category, Expense, ExpenseItem, RecurringExpense
 from .recurring import generate_due_expenses
 
@@ -20,16 +21,16 @@ from .recurring import generate_due_expenses
 def make_user(email):
     """A user with only the default category (starter categories removed)."""
     user = User.objects.create_user(username=email, email=email, password="pw-Secret-123")
-    Category.objects.filter(user=user, is_default=False).delete()
+    Category.objects.filter(user=user, isDefault=False).delete()
     return user
 
 
 class DefaultCategoryTests(APITestCase):
     def test_new_user_gets_one_default_and_the_starter_categories(self):
         user = User.objects.create_user(username="a@example.com", email="a@example.com", password="pw-Secret-123")
-        default = Category.objects.get(user=user, is_default=True)
+        default = Category.objects.get(user=user, isDefault=True)
         self.assertEqual((default.name, default.icon), ("Uncategorised", "inbox"))
-        starters = Category.objects.filter(user=user, is_default=False)
+        starters = Category.objects.filter(user=user, isDefault=False)
         self.assertEqual(sorted(starters.values_list("name", "icon")), sorted(STARTER_CATEGORIES))
         self.assertTrue({icon for _, icon in STARTER_CATEGORIES} <= set(ICONS))
 
@@ -42,7 +43,7 @@ class CategoryApiTestCase(APITestCase):
     def setUp(self):
         self.user = make_user("a@example.com")
         self.client.force_authenticate(self.user)
-        self.default = Category.objects.get(user=self.user, is_default=True)
+        self.default = Category.objects.get(user=self.user, isDefault=True)
 
     def make_category(self, name, user=None, icon="shopping_cart"):
         return Category.objects.create(user=user or self.user, name=name, icon=icon)
@@ -88,7 +89,7 @@ class CreateCategoryTests(CategoryApiTestCase):
         r = self.client.post("/api/categories/", {"name": "Food", "icon": "home", "is_default": True}, format="json")
         self.assertEqual(r.status_code, 201)
         self.assertFalse(r.data["is_default"])
-        self.assertEqual(Category.objects.filter(user=self.user, is_default=True).count(), 1)
+        self.assertEqual(Category.objects.filter(user=self.user, isDefault=True).count(), 1)
 
 
 class UpdateCategoryTests(CategoryApiTestCase):
@@ -151,7 +152,7 @@ class ListCategoryTests(CategoryApiTestCase):
         self.make_expense("50.50", "Big")
         self.make_expense("3.00", "")
         self.make_expense("2.00", "Deleted long ago")  # unknown name counts as default
-        r = self.client.get("/api/categories/")
+        r = self.client.get("/api/categories/summary/")
         self.assertEqual(r.status_code, 200)
         names = [c["name"] for c in r.data["categories"]]
         self.assertEqual(names, ["Big", "Small", "Uncategorised"])
@@ -164,34 +165,37 @@ class ListCategoryTests(CategoryApiTestCase):
         self.make_category("Food")
         self.make_expense("10.00", "Food", date=datetime.date(2025, 1, 15))
         self.make_expense("20.00", "Food", date=datetime.date(2025, 2, 1))
-        r = self.client.get("/api/categories/?month=2025-01")
+        r = self.client.get("/api/categories/summary/?month=2025-01")
         self.assertEqual(r.data["month"], "2025-01")
         food = next(c for c in r.data["categories"] if c["name"] == "Food")
         self.assertEqual(food["spent"], "10.00")
 
     def test_bad_month(self):
         for bad in ["2025-13", "2025-1", "abc"]:
-            r = self.client.get(f"/api/categories/?month={bad}")
+            r = self.client.get(f"/api/categories/summary/?month={bad}")
             self.assertEqual(r.status_code, 400, bad)
             self.assertIn("month", r.data)
 
     def test_empty_state(self):
         self.make_category("Food")
-        r = self.client.get("/api/categories/")
+        r = self.client.get("/api/categories/summary/")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(all(c["spent"] == "0.00" for c in r.data["categories"]))
         self.assertEqual(r.data["total_spent"], "0.00")
 
     def test_unauthenticated(self):
         self.client.force_authenticate(None)
-        self.assertEqual(self.client.get("/api/categories/").status_code, 401)
+        self.assertEqual(self.client.get("/api/categories/summary/").status_code, 401)
+
+    def test_old_list_url_is_not_allowed(self):
+        self.assertEqual(self.client.get("/api/categories/").status_code, 405)
 
 
 class IsolationTests(CategoryApiTestCase):
     def test_other_users_categories_are_hidden(self):
         other = make_user("b@example.com")
         theirs = self.make_category("Secret", user=other)
-        r = self.client.get("/api/categories/")
+        r = self.client.get("/api/categories/summary/")
         self.assertNotIn("Secret", [c["name"] for c in r.data["categories"]])
         url = f"/api/categories/{theirs.id}/"
         self.assertEqual(self.client.get(url).status_code, 404)
@@ -241,7 +245,7 @@ class AssignCategoryTests(CategoryApiTestCase):
         self.assertEqual(r.status_code, 404)
 
 
-class ScriptedLLM(llm_client.LLMApiInterface):
+class ScriptedLLM(llm_client.LLMClient):
     """Returns (or raises) the scripted results in order and records the calls."""
 
     def __init__(self, *results):
@@ -267,7 +271,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
 
     def run_with(self, *results):
         llm = ScriptedLLM(*results)
-        return AutoCategorisationController(llm).run(self.expense.id), llm
+        return CategoryController.auto_categorise(self.expense.id, llm), llm
 
     def category(self):
         self.expense.refresh_from_db()
@@ -309,7 +313,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
         self.assertEqual((outcome, llm.calls), ("skipped", []))
 
     def test_no_user_categories(self):
-        Category.objects.filter(user=self.user, is_default=False).delete()
+        Category.objects.filter(user=self.user, isDefault=False).delete()
         outcome, llm = self.run_with()
         self.assertEqual((outcome, llm.calls), ("not_recognised", []))
 
@@ -322,7 +326,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
                 self.client.put(f"/api/expenses/{self.expense.id}/category/", {"category_id": transport.id}, format="json")
                 return super().suggest_category(*args, **kwargs)
 
-        outcome = AutoCategorisationController(ManualChoiceDuringCall("Groceries")).run(self.expense.id)
+        outcome = CategoryController.auto_categorise(self.expense.id, ManualChoiceDuringCall("Groceries"))
         self.assertEqual(outcome, "skipped")
         self.assertEqual(self.category(), "Transport")
 
@@ -367,7 +371,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
         self.assertEqual(schedule.category, "Groceries")
 
     def test_crash_in_controller_does_not_break_the_save(self):
-        with mock.patch.object(AutoCategorisationController, "run", side_effect=RuntimeError("bug")), \
+        with mock.patch.object(CategoryController, "auto_categorise", side_effect=RuntimeError("bug")), \
                 self.assertLogs("api.categorisation", "ERROR"):
             with self.captureOnCommitCallbacks(execute=True):
                 r = self.client.post("/api/expenses/", {
@@ -429,7 +433,7 @@ class OpenAICompatibleLLMTests(CategoryApiTestCase):
         self.create.return_value = fake_completion('{"category": null}')
         self.make_category("Groceries")
         expense = self.make_expense("123.45", merchant="Maxima", items=["Milk"])
-        self.assertEqual(AutoCategorisationController().run(expense.id), "not_recognised")
+        self.assertEqual(CategoryController.auto_categorise(expense.id), "not_recognised")
         prompt = str(self.create.call_args.kwargs["messages"])
         self.assertIn("Maxima", prompt)
         self.assertIn("Milk", prompt)

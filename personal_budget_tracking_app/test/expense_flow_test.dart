@@ -217,7 +217,7 @@ void main() {
       var deletes = 0;
       final client = MockClient((request) async {
         switch ((request.method, request.url.path)) {
-          case ('GET', '/api/categories/'):
+          case ('GET', '/api/categories/summary/'):
             return http.Response(
               '{"month":"2026-12","uncategorised_count":0,"categories":[]}',
               200,
@@ -322,7 +322,7 @@ void main() {
       Map<String, dynamic>? savedSchedule;
       final client = MockClient((request) async {
         switch ((request.method, request.url.path)) {
-          case ('GET', '/api/categories/'):
+          case ('GET', '/api/categories/summary/'):
             return http.Response(
               '{"month":"2026-12","uncategorised_count":0,"categories":[]}',
               200,
@@ -690,7 +690,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request.url);
         switch (request.url.path) {
-          case '/api/categories/':
+          case '/api/categories/summary/':
             return http.Response(
               '{"month":"2026-12","uncategorised_count":0,"categories":[]}',
               200,

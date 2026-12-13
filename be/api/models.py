@@ -248,8 +248,8 @@ class Category(models.Model):
     )
     name = models.CharField(max_length=100)
     icon = models.CharField(max_length=40)
-    is_default = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True)
+    isDefault = models.BooleanField(default=False)
+    createdAt = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
@@ -260,7 +260,7 @@ class Category(models.Model):
             ),
             models.UniqueConstraint(
                 fields=["user"],
-                condition=Q(is_default=True),
+                condition=Q(isDefault=True),
                 name="one_default_category_per_user",
             ),
         ]

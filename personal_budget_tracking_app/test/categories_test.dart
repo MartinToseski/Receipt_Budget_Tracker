@@ -66,7 +66,7 @@ class FakeApi {
     final id = RegExp(r'\d+').firstMatch(path)?.group(0) ?? '';
 
     switch ((request.method, path.replaceAll(RegExp(r'\d+'), '{id}'))) {
-      case ('GET', 'categories/'):
+      case ('GET', 'categories/summary/'):
         final sorted = [...categories]..sort((a, b) => double.parse(b['spent']).compareTo(double.parse(a['spent'])));
         return _json({
           'month': '2026-11',
@@ -140,7 +140,7 @@ void main() {
   });
 
   testWidgets('list loads from the server, sorted by spent', (tester) async {
-    await _pump(tester, const CategoriesPage());
+    await _pump(tester, const CategoryIndex());
 
     expect(api.requests.single.headers['Authorization'], 'Token test-token');
     expect(find.text('€486.20'), findsOneWidget);
@@ -154,14 +154,14 @@ void main() {
   testWidgets('empty state shows when no category has expenses', (tester) async {
     api = FakeApi(empty: true);
     CategoryStore.service = CategoryService(client: api.client);
-    await _pump(tester, const CategoriesPage());
+    await _pump(tester, const CategoryIndex());
 
     expect(find.textContaining('No expenses this month yet'), findsOneWidget);
   });
 
   testWidgets('load error shows a message and Try again', (tester) async {
     CategoryStore.service = CategoryService(client: MockClient((_) async => http.Response('<html>oops', 500)));
-    await _pump(tester, const CategoriesPage());
+    await _pump(tester, const CategoryIndex());
 
     expect(find.text('Something went wrong. Please try again.'), findsOneWidget);
     CategoryStore.service = CategoryService(client: api.client);
@@ -183,7 +183,7 @@ void main() {
   });
 
   testWidgets('New category rejects duplicates, then is created', (tester) async {
-    await _pump(tester, const CategoriesPage());
+    await _pump(tester, const CategoryIndex());
 
     await tester.tap(find.text('New category'));
     await tester.pumpAndSettle();
@@ -221,7 +221,7 @@ void main() {
   });
 
   testWidgets('Edit renames, delete confirms, default cannot be deleted', (tester) async {
-    await _pump(tester, const CategoriesPage());
+    await _pump(tester, const CategoryIndex());
 
     await tester.tap(find.text('Coffee'));
     await tester.pumpAndSettle();

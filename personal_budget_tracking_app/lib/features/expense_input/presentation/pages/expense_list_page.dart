@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/services/auth_service.dart';
+import '../../../../core/widgets/app_bottom_nav.dart';
 import '../../../../core/widgets/user_profile_avatar.dart';
 import '../../../categories/category_store.dart';
 import '../../../categories/presentation/categorisation_feedback.dart';
-import '../../../categories/presentation/pages/categories_page.dart';
-import '../../../challenges/presentation/pages/challenges_page.dart';
-import '../../../insights/presentation/pages/insights_page.dart';
 
 import '../../data/expense_service.dart';
 import '../../data/recurring_expense_service.dart';
@@ -537,7 +535,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
                 ],
               ),
             ),
-            _buildBottomNavigation(),
+            AppBottomNav(current: AppTab.expenses, onScan: openReceiptScanner),
           ],
         ),
       ),
@@ -950,93 +948,6 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
             onPressed: openCreateExpense,
             icon: const Icon(Icons.add),
             label: const Text('Add expense'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomNavigation() {
-    return Container(
-      height: 76,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE8EDE9))),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _navItem(Icons.receipt_long_outlined, 'Expenses', active: true),
-          InkWell(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const CategoriesPage()),
-              );
-            },
-            child: _navItem(Icons.sell_outlined, 'Categories'),
-          ),
-          GestureDetector(
-            onTap: openReceiptScanner,
-            child: Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: green,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: green.withValues(alpha: 0.2),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.document_scanner_outlined,
-                color: Colors.white,
-                size: 27,
-              ),
-            ),
-          ),
-          InkWell(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const InsightsPage()),
-              );
-            },
-            child: _navItem(Icons.bar_chart_outlined, 'Insights'),
-          ),
-          InkWell(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ChallengesPage()),
-              );
-            },
-            child: _navItem(Icons.emoji_events_outlined, 'Challenges'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _navItem(IconData icon, String label, {bool active = false}) {
-    return Opacity(
-      opacity: active ? 1 : 0.45,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: active ? green : const Color(0xFF53615B), size: 22),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: active ? green : const Color(0xFF53615B),
-              fontSize: 10,
-              fontWeight: active ? FontWeight.bold : FontWeight.normal,
-            ),
           ),
         ],
       ),

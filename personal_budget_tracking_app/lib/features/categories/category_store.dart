@@ -18,7 +18,7 @@ const categoryStyles = <String, (IconData, Color)>{
 
 const uncategorised = 'Uncategorised';
 
-/// «entity» Category, as the server sends it (`GET /api/categories/`).
+/// «entity» Category, as the server sends it (`GET /api/categories/summary/`).
 class Category {
   Category({
     this.id,

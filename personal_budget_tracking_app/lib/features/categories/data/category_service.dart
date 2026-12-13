@@ -39,7 +39,8 @@ class CategoryService {
 
   Future<CategoryList> list({String? month}) async {
     final data =
-        await _send('GET', 'categories/', query: {'month': ?month}) as Map;
+        await _send('GET', 'categories/summary/', query: {'month': ?month})
+            as Map;
     return CategoryList(
       data['month'] as String,
       data['uncategorised_count'] as int,

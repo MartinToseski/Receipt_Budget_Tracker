@@ -2,7 +2,7 @@ from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
-from .categorisation.service import AutoCategorisationController
+from .categorisation.views import CategoryController
 from .models import RecurringExpense
 from .recurring_serializers import RecurringExpenseSerializer
 
@@ -18,4 +18,4 @@ class RecurringExpenseViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         schedule = serializer.save(user=self.request.user)
-        transaction.on_commit(lambda: AutoCategorisationController.start_schedule(schedule.pk))
+        transaction.on_commit(lambda: CategoryController.start_schedule_categorisation(schedule.pk))

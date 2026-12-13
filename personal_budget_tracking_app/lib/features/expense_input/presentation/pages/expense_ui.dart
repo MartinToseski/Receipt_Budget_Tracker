@@ -311,6 +311,7 @@ IconData expenseCategoryIcon(String category) {
   return Icons.receipt_long_outlined;
 }
 
+/// The category list shown from ExpenseDetails (UC1). Part of the «boundary» CategoryIndex.
 class _CategoryPickerSheet extends StatefulWidget {
   const _CategoryPickerSheet({this.initial, this.subtitle, this.suggested});
 
@@ -322,7 +323,6 @@ class _CategoryPickerSheet extends StatefulWidget {
   State<_CategoryPickerSheet> createState() => _CategoryPickerSheetState();
 }
 
-/// «boundary» CategorySelection (robustness diagram UC1).
 class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
   late String? _selected = widget.initial;
   String? _error;
