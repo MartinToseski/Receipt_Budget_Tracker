@@ -179,9 +179,15 @@ class _LoginPageState extends State<LoginPage> {
 
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
                       children: [
                         const Text("Don't have an account? "),
                         TextButton(
+                          // No side padding, so the two texts stay centred as one line.
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
                           onPressed: _isLoading
                               ? null
                               : () {
