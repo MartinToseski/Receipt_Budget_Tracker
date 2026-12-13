@@ -19,16 +19,16 @@ from .models import Category, Expense, ExpenseItem
 def make_user(email):
     """A user with only the default category (starter categories removed)."""
     user = User.objects.create_user(username=email, email=email, password="pw-Secret-123")
-    Category.objects.filter(user=user, is_default=False).delete()
+    Category.objects.filter(user=user, isDefault=False).delete()
     return user
 
 
 class DefaultCategoryTests(APITestCase):
     def test_new_user_gets_one_default_and_the_starter_categories(self):
         user = User.objects.create_user(username="a@example.com", email="a@example.com", password="pw-Secret-123")
-        default = Category.objects.get(user=user, is_default=True)
+        default = Category.objects.get(user=user, isDefault=True)
         self.assertEqual((default.name, default.icon), ("Uncategorised", "inbox"))
-        starters = Category.objects.filter(user=user, is_default=False)
+        starters = Category.objects.filter(user=user, isDefault=False)
         self.assertEqual(sorted(starters.values_list("name", "icon")), sorted(STARTER_CATEGORIES))
         self.assertTrue({icon for _, icon in STARTER_CATEGORIES} <= set(ICONS))
 
@@ -41,7 +41,7 @@ class CategoryApiTestCase(APITestCase):
     def setUp(self):
         self.user = make_user("a@example.com")
         self.client.force_authenticate(self.user)
-        self.default = Category.objects.get(user=self.user, is_default=True)
+        self.default = Category.objects.get(user=self.user, isDefault=True)
 
     def make_category(self, name, user=None, icon="shopping_cart"):
         return Category.objects.create(user=user or self.user, name=name, icon=icon)
@@ -87,7 +87,7 @@ class CreateCategoryTests(CategoryApiTestCase):
         r = self.client.post("/api/categories/", {"name": "Food", "icon": "home", "is_default": True}, format="json")
         self.assertEqual(r.status_code, 201)
         self.assertFalse(r.data["is_default"])
-        self.assertEqual(Category.objects.filter(user=self.user, is_default=True).count(), 1)
+        self.assertEqual(Category.objects.filter(user=self.user, isDefault=True).count(), 1)
 
 
 class UpdateCategoryTests(CategoryApiTestCase):
@@ -308,7 +308,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
         self.assertEqual((outcome, llm.calls), ("skipped", []))
 
     def test_no_user_categories(self):
-        Category.objects.filter(user=self.user, is_default=False).delete()
+        Category.objects.filter(user=self.user, isDefault=False).delete()
         outcome, llm = self.run_with()
         self.assertEqual((outcome, llm.calls), ("not_recognised", []))
 

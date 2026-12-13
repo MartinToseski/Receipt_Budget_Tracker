@@ -17,10 +17,10 @@ def _default_text_q():
 
 def expenses_in(category):
     expenses = Expense.objects.filter(user=category.user)
-    if not category.is_default:
+    if not category.isDefault:
         return expenses.filter(category__iexact=category.name)
     # The default category also gets "" and names that match no category.
-    other_names = Category.objects.filter(user=category.user, is_default=False).values(n=Lower("name"))
+    other_names = Category.objects.filter(user=category.user, isDefault=False).values(n=Lower("name"))
     return expenses.alias(c=Lower("category")).exclude(c__in=other_names)
 
 
@@ -57,7 +57,7 @@ def category_of(expense):
     from .service import get_default_category
     if expense.category:
         match = Category.objects.filter(
-            user=expense.user, is_default=False, name__iexact=expense.category
+            user=expense.user, isDefault=False, name__iexact=expense.category
         ).first()
         if match:
             return match

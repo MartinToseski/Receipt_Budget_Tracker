@@ -29,7 +29,7 @@ STARTER_CATEGORIES = [
 def get_default_category(user):
     category, _ = Category.objects.get_or_create(
         user=user,
-        is_default=True,
+        isDefault=True,
         defaults={"name": DEFAULT_CATEGORY_NAME, "icon": DEFAULT_CATEGORY_ICON},
     )
     return category
@@ -77,9 +77,9 @@ class AutoCategorisationController:
         expense = Expense.objects.filter(pk=expense_id).select_related("user").first()
         if expense is None:
             return None
-        if not links.category_of(expense).is_default:
+        if not links.category_of(expense).isDefault:
             return self._log("skipped", expense_id, 0)
-        categories = list(Category.objects.filter(user=expense.user, is_default=False))
+        categories = list(Category.objects.filter(user=expense.user, isDefault=False))
         if not categories:
             return self._log("not_recognised", expense_id, 0)
 

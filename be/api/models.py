@@ -75,7 +75,7 @@ class Category(models.Model):
             models.UniqueConstraint(Lower("name"), "user", name="unique_category_name_per_user"),
             models.UniqueConstraint(
                 fields=["user"],
-                condition=models.Q(is_default=True),
+                condition=models.Q(isDefault=True),
                 name="one_default_category_per_user",
             ),
         ]

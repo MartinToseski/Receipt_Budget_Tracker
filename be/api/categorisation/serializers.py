@@ -24,14 +24,17 @@ class CategorySerializer(serializers.ModelSerializer):
     # Calculated from Expense rows on each read (never stored), see views._with_totals.
     spent = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     expense_count = serializers.IntegerField(read_only=True)
+    # The API keeps its snake_case keys; the model fields are camelCase.
+    is_default = serializers.BooleanField(source="isDefault", read_only=True)
+    created_at = serializers.DateTimeField(source="createdAt", read_only=True)
 
     class Meta:
         model = Category
         fields = ["id", "name", "icon", "is_default", "created_at", "spent", "expense_count"]
-        read_only_fields = ["id", "is_default", "created_at"]
+        read_only_fields = ["id"]
 
     def validate_name(self, value):
-        if self.instance and self.instance.is_default and value != self.instance.name:
+        if self.instance and self.instance.isDefault and value != self.instance.name:
             raise serializers.ValidationError("The default category can't be renamed.")
         duplicates = Category.objects.filter(user=self.context["request"].user, name__iexact=value)
         if self.instance:

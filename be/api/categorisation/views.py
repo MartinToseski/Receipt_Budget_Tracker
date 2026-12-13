@@ -50,7 +50,7 @@ class CategoryController(viewsets.ModelViewSet):
         # shortcut: one totals query per category, fine for a personal list; aggregate in SQL if lists get long.
         categories = [_with_totals(c, year, month) for c in self.get_queryset()]
         categories.sort(key=lambda c: (-c.spent, c.name.casefold()))
-        default = next(c for c in categories if c.is_default)
+        default = next(c for c in categories if c.isDefault)
         return Response({
             "month": f"{year:04d}-{month:02d}",
             "total_spent": f"{sum(c.spent for c in categories):.2f}",
@@ -78,7 +78,7 @@ class CategoryController(viewsets.ModelViewSet):
 
     def destroy(self, request, pk=None):
         category = self.get_object()
-        if category.is_default:
+        if category.isDefault:
             return Response({"detail": "The default category can't be deleted."}, status=status.HTTP_409_CONFLICT)
         with transaction.atomic():
             moved = links.move_to_default(category)
@@ -113,7 +113,7 @@ class ExpenseCategorisationView(APIView):
 
     def post(self, request, pk):
         expense = get_object_or_404(Expense, pk=pk, user=request.user)
-        if not links.category_of(expense).is_default:
+        if not links.category_of(expense).isDefault:
             return Response({"detail": "This expense already has a category."}, status=status.HTTP_409_CONFLICT)
         AutoCategorisationController.start(expense.id)
         return Response({"detail": "Categorisation started."}, status=status.HTTP_202_ACCEPTED)
