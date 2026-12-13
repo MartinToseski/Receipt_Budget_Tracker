@@ -244,7 +244,7 @@ class AssignCategoryTests(CategoryApiTestCase):
         self.assertEqual(r.status_code, 404)
 
 
-class ScriptedLLM(llm_client.LLMApiInterface):
+class ScriptedLLM(llm_client.LLMClient):
     """Returns (or raises) the scripted results in order and records the calls."""
 
     def __init__(self, *results):

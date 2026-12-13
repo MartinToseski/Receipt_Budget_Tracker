@@ -1,4 +1,4 @@
-"""«boundary» LLMApiInterface (robustness diagram UC2). All LLM API code stays behind this class."""
+"""Helper for the LLM API actor (robustness diagram 2.1.2). Not an analysis class: CategoryController calls it. All LLM API code stays here."""
 import json
 import re
 
@@ -20,7 +20,7 @@ class LLMUnavailable(Exception):
     pass
 
 
-class LLMApiInterface:
+class LLMClient:
     def suggest_category(self, merchant, item_names, category_names, timeout):
         """Return the suggested category name, or None for "no suitable category"."""
         raise NotImplementedError
@@ -46,11 +46,11 @@ def parse_answer(text):
     return category if isinstance(category, str) else None
 
 
-class OpenAICompatibleLLM(LLMApiInterface):
+class OpenAICompatibleLLM(LLMClient):
     """Any OpenAI-compatible Chat Completions API (Groq, Gemini, OpenRouter, ...), set by LLM_BASE_URL."""
 
     def __init__(self):
-        # max_retries=0: AutoCategorisationController does the retry.
+        # max_retries=0: CategoryController.auto_categorise does the retry.
         self.client = openai.OpenAI(
             base_url=settings.LLM_BASE_URL or None,
             api_key=settings.LLM_API_KEY,
@@ -80,14 +80,14 @@ class OpenAICompatibleLLM(LLMApiInterface):
         return parse_answer(reply.choices[0].message.content)
 
 
-class FakeLLM(LLMApiInterface):
+class FakeLLM(LLMClient):
     """For tests and offline demos: answers settings.LLM_FAKE_ANSWER."""
 
     def suggest_category(self, merchant, item_names, category_names, timeout):
         return getattr(settings, "LLM_FAKE_ANSWER", None)
 
 
-class DisabledLLM(LLMApiInterface):
+class DisabledLLM(LLMClient):
     def suggest_category(self, merchant, item_names, category_names, timeout):
         raise LLMUnavailable("LLM is disabled")
 
