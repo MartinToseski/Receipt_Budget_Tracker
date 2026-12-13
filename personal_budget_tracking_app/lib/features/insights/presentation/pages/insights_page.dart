@@ -7,10 +7,7 @@ import '../../data/spending_analysis_service.dart';
 
 import '../../../../core/services/auth_service.dart';
 import '../../../../core/widgets/user_profile_avatar.dart';
-import '../../../categories/presentation/pages/categories_page.dart';
-import '../../../expense_input/presentation/pages/expense_list_page.dart';
-import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
-import '../../../challenges/presentation/pages/challenges_page.dart';
+import '../../../../core/widgets/app_bottom_nav.dart';
 
 const _green = Color(0xFF08785C);
 const _muted = Color(0xFF74817B);
@@ -156,97 +153,7 @@ class _InsightsPageState extends State<InsightsPage> {
         ),
       ),
     ),
-    bottomNavigationBar: SafeArea(
-      child: Container(
-        color: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children:
-              [
-                    TextButton(
-                      onPressed: () => Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ExpenseListPage(),
-                        ),
-                      ),
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.receipt_long_outlined, color: _muted),
-                          Text(
-                            'Expenses',
-                            style: TextStyle(fontSize: 10, color: _muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CategoryIndex(),
-                        ),
-                      ),
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.sell_outlined, color: _muted),
-                          Text(
-                            'Categories',
-                            style: TextStyle(fontSize: 10, color: _muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton.filled(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ScanReceiptPage(),
-                        ),
-                      ),
-                      icon: const Icon(Icons.document_scanner_outlined),
-                    ),
-                    const Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.bar_chart, color: _green),
-                        Text(
-                          'Insights',
-                          style: TextStyle(fontSize: 10, color: _green),
-                        ),
-                      ],
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ChallengesPage(),
-                        ),
-                      ),
-                      child: const Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.emoji_events_outlined, color: _muted),
-                          Text(
-                            'Challenges',
-                            style: TextStyle(fontSize: 10, color: _muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ]
-                  .map(
-                    (item) => Expanded(
-                      child: FittedBox(fit: BoxFit.scaleDown, child: item),
-                    ),
-                  )
-                  .toList(),
-        ),
-      ),
-    ),
+    bottomNavigationBar: const AppBottomNav(current: AppTab.insights),
   );
 
   List<Widget> dashboard() => [

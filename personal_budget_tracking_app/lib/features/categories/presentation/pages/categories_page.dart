@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_bottom_nav.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/user_profile_avatar.dart';
-import '../../../expense_input/presentation/pages/expense_list_page.dart';
 import '../../../expense_input/presentation/pages/expense_ui.dart';
-import '../../../expense_input/presentation/pages/scan_receipt_page.dart';
-import '../../../insights/presentation/pages/insights_page.dart';
-import '../../../challenges/presentation/pages/challenges_page.dart';
 import '../../category_store.dart';
 import '../../data/category_service.dart';
 
@@ -273,7 +270,7 @@ class _CategoryIndexState extends State<CategoryIndex> {
           ),
         ],
       ),
-      bottomNavigationBar: const _BottomNav(),
+      bottomNavigationBar: const AppBottomNav(current: AppTab.categories),
     );
   }
 }
@@ -382,120 +379,6 @@ class _CategoryRow extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BottomNav extends StatelessWidget {
-  const _BottomNav();
-
-  @override
-  Widget build(BuildContext context) {
-    Widget item(
-      IconData icon,
-      String label, {
-      VoidCallback? onTap,
-      bool active = false,
-    }) {
-      final color = active ? ExpenseColors.green : ExpenseColors.muted;
-      return Expanded(
-        child: InkWell(
-          onTap: onTap,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 56,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: active ? _mint : null,
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Icon(icon, color: color, size: 22),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 11,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: ExpenseColors.border)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 76,
-          child: Row(
-            children: [
-              item(
-                Icons.receipt_long_outlined,
-                'Expenses',
-                onTap: () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => ExpenseListPage()),
-                ),
-              ),
-              item(Icons.sell_outlined, 'Categories', active: true),
-              Expanded(
-                child: Center(
-                  child: Material(
-                    color: ExpenseColors.green,
-                    borderRadius: BorderRadius.circular(20),
-                    elevation: 4,
-                    shadowColor: ExpenseColors.green.withValues(alpha: 0.5),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const ScanReceiptPage(),
-                        ),
-                      ),
-                      child: const SizedBox(
-                        width: 56,
-                        height: 56,
-                        child: Icon(
-                          Icons.document_scanner_outlined,
-                          color: Colors.white,
-                          size: 26,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              item(
-                Icons.bar_chart_outlined,
-                'Insights',
-                onTap: () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => const InsightsPage()),
-                ),
-              ),
-              item(
-                Icons.emoji_events_outlined,
-                'Challenges',
-                onTap: () => Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => const ChallengesPage()),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
