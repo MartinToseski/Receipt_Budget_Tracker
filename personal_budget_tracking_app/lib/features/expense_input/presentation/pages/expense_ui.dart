@@ -193,7 +193,7 @@ Future<String?> showCategoryPicker(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (_) => CategorySelection(
+    builder: (_) => _CategoryPickerSheet(
       initial: current ?? suggested,
       subtitle: subtitle,
       suggested: suggested,
@@ -264,19 +264,19 @@ IconData expenseCategoryIcon(String category) {
   return Icons.receipt_long_outlined;
 }
 
-class CategorySelection extends StatefulWidget {
-  const CategorySelection({super.key, this.initial, this.subtitle, this.suggested});
+/// The category list shown from ExpenseDetails (UC1). Part of the «boundary» CategoryIndex.
+class _CategoryPickerSheet extends StatefulWidget {
+  const _CategoryPickerSheet({this.initial, this.subtitle, this.suggested});
 
   final String? initial;
   final String? subtitle;
   final String? suggested;
 
   @override
-  State<CategorySelection> createState() => _CategorySelectionState();
+  State<_CategoryPickerSheet> createState() => _CategoryPickerSheetState();
 }
 
-/// «boundary» CategorySelection (robustness diagram UC1).
-class _CategorySelectionState extends State<CategorySelection> {
+class _CategoryPickerSheetState extends State<_CategoryPickerSheet> {
   late String? _selected = widget.initial;
   String? _error;
 

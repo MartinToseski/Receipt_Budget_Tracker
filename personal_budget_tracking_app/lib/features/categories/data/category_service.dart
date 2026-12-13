@@ -37,7 +37,7 @@ class CategoryService {
   static const _timeout = Duration(seconds: 10);
 
   Future<CategoryList> list({String? month}) async {
-    final data = await _send('GET', 'categories/', query: {'month': ?month}) as Map;
+    final data = await _send('GET', 'categories/summary/', query: {'month': ?month}) as Map;
     return CategoryList(data['month'] as String, data['uncategorised_count'] as int, [
       for (final json in data['categories'] as List) Category.fromJson(Map<String, dynamic>.from(json)),
     ]);

@@ -41,7 +41,7 @@ class CategoryIconTile extends StatelessWidget {
 // 10 View categories
 // ---------------------------------------------------------------------------
 
-/// «boundary» CategoryIndex (robustness diagrams UC3–UC6).
+/// «boundary» CategoryIndex (robustness diagrams 2.1.1, 2.1.3–2.1.6).
 class CategoryIndex extends StatefulWidget {
   const CategoryIndex({super.key});
 
@@ -569,7 +569,7 @@ class EditCategoryPage extends StatelessWidget {
     if (category.isDefault) {
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => DeleteConfirmation(
+        builder: (dialogContext) => _CategoryDialog(
           icon: Icons.info_outline,
           iconColor: ExpenseColors.green,
           iconBackground: _mint,
@@ -590,7 +590,7 @@ class EditCategoryPage extends StatelessWidget {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => DeleteConfirmation(
+      builder: (dialogContext) => _CategoryDialog(
         icon: Icons.delete_outline,
         iconColor: ExpenseColors.danger,
         iconBackground: ExpenseColors.dangerSoft,
@@ -701,7 +701,7 @@ class EditCategoryPage extends StatelessWidget {
 /// Saves on the server; throws [CategoryException] with field errors on failure.
 typedef CategorySubmit = Future<void> Function(String name, String iconKey);
 
-/// «boundary» CategoryForm (robustness diagrams UC3 and UC5).
+/// «boundary» CategoryForm (robustness diagrams 2.1.3 and 2.1.5).
 class CategoryForm extends StatefulWidget {
   const CategoryForm({
     super.key,
@@ -917,10 +917,9 @@ class _IconChoice extends StatelessWidget {
 // 13 Delete category (confirm) / 14 Default category can't be deleted
 // ---------------------------------------------------------------------------
 
-/// «boundary» DeleteConfirmation (robustness diagram UC4).
-class DeleteConfirmation extends StatelessWidget {
-  const DeleteConfirmation({
-    super.key,
+/// Confirmation and info dialogs of the delete flow (UC4). Part of the «boundary» CategoryIndex.
+class _CategoryDialog extends StatelessWidget {
+  const _CategoryDialog({
     required this.icon,
     required this.iconColor,
     required this.iconBackground,

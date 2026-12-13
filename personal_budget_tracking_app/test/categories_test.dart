@@ -66,7 +66,7 @@ class FakeApi {
     final id = RegExp(r'\d+').firstMatch(path)?.group(0) ?? '';
 
     switch ((request.method, path.replaceAll(RegExp(r'\d+'), '{id}'))) {
-      case ('GET', 'categories/'):
+      case ('GET', 'categories/summary/'):
         final sorted = [...categories]..sort((a, b) => double.parse(b['spent']).compareTo(double.parse(a['spent'])));
         return _json({
           'month': '2026-11',
