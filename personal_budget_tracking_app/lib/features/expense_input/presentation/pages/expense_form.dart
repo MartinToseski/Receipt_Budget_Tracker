@@ -39,7 +39,7 @@ class ExpenseForm extends StatefulWidget {
     this.showTodayLabel = false,
     this.initialRecurring = false,
     this.initialFrequency = 'monthly',
-    this.canChangeRecurring = true,
+    this.canChangeRecurring = false,
     this.calculateAmountFromItems = false,
     this.requiresPricedItems = false,
     this.showRecurringFrequency = false,

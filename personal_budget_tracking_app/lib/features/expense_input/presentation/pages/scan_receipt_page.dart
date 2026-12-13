@@ -3,7 +3,6 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../data/receipt_service.dart';
 import '../../models/expense_model.dart';
-import '../../models/recurring_expense_model.dart';
 import 'create_expense_page.dart';
 import 'expense_details_page.dart';
 import 'expense_ui.dart';
@@ -14,12 +13,10 @@ class ScanReceiptPage extends StatefulWidget {
   const ScanReceiptPage({
     super.key,
     this.onCategorised,
-    this.onScheduleCreated,
     this.pickImage,
   });
 
   final VoidCallback? onCategorised;
-  final ValueChanged<RecurringExpenseRecord>? onScheduleCreated;
   final Future<XFile?> Function(ImageSource)? pickImage;
 
   @override
@@ -60,7 +57,7 @@ class _ScanReceiptPageState extends State<ScanReceiptPage> {
     final saved = await Navigator.push<CreatedExpense>(
       context,
       MaterialPageRoute(
-        builder: (_) => CreateExpensePage(
+        builder: (_) => CreateExpensePage.fromScanner(
           receiptId: _draftId,
           initialMerchant: _draft?['merchant']?.toString(),
         ),
@@ -69,10 +66,6 @@ class _ScanReceiptPageState extends State<ScanReceiptPage> {
     if (saved == null || !mounted) return;
     if (saved.expense case final expense?) {
       await _showSavedExpense(expense);
-    } else if (saved.schedule case final schedule?) {
-      showDemoSnackBar(context, 'Recurring expense scheduled.');
-      widget.onScheduleCreated?.call(schedule);
-      Navigator.pop(context, true);
     }
   });
 

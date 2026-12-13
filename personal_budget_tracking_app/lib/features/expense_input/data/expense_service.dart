@@ -143,7 +143,7 @@ class ExpenseService {
     final response = await http.put(
       _endpoint('${expense.id}/'),
       headers: await _headers(),
-      body: jsonEncode(expense.toJson()),
+      body: jsonEncode(expense.toJson()..remove('recurring')),
     );
 
     return ExpenseRecord.fromJson(Map<String, dynamic>.from(_decode(response)));

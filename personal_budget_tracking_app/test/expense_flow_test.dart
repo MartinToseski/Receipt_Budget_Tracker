@@ -530,11 +530,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('No readable text'), findsOneWidget);
         expect(find.text('Save expense'), findsNothing);
+        await tester.tap(find.text('Add expense manually'));
+        await tester.pumpAndSettle();
+        expect(find.text('Enter receipt manually'), findsOneWidget);
+        expect(find.text('Recurring expense'), findsNothing);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Retry OCR'));
         await tester.pumpAndSettle();
         expect(uploads, 1);
         expect(retries, 1);
         expect(find.text('Check receipt'), findsOneWidget);
+        expect(find.text('Recurring expense'), findsNothing);
         expect(find.text('Select date'), findsOneWidget);
         expect(find.text('Total from items €2.00'), findsOneWidget);
         expect(find.text('Printed total €3.00'), findsOneWidget);
@@ -560,22 +567,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.byType(Switch));
-        await tester.tap(find.byType(Switch));
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(
-          find.byType(DropdownButtonFormField<String>),
-        );
-        await tester.tap(find.byType(DropdownButtonFormField<String>));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Weekly').last);
-        await tester.pumpAndSettle();
         await tester.tap(find.text('Save expense'));
         await tester.pumpAndSettle();
         expect(approval?['merchant'], 'Receipt Store');
         expect(approval?['date'], isNotEmpty);
         expect(approval?['amount'], '6.00');
-        expect(approval?['frequency'], 'weekly');
+        expect(approval!.containsKey('recurring'), isFalse);
+        expect(approval!.containsKey('frequency'), isFalse);
         expect(find.byType(ExpenseDetailsPage), findsOneWidget);
         expect(find.text('Receipt saved.'), findsOneWidget);
       }, () => client);
@@ -596,6 +594,7 @@ void main() {
         currency: 'USD',
         date: DateTime(2026, 12, 8),
         source: 'receipt',
+        recurring: true,
         items: const [
           ExpenseItemRecord(
             id: 7,
@@ -614,7 +613,7 @@ void main() {
         if (request.method == 'PUT') {
           saved = jsonDecode(request.body) as Map<String, dynamic>;
         }
-        return http.Response(jsonEncode(saved ?? expense.toJson()), 200);
+        return http.Response(jsonEncode({...expense.toJson(), ...?saved}), 200);
       });
 
       await http.runWithClient(() async {
@@ -629,6 +628,7 @@ void main() {
         );
         await tester.tap(find.byTooltip('Edit'));
         await tester.pumpAndSettle();
+        expect(find.text('Recurring expense'), findsNothing);
         expect(find.text('3.00'), findsOneWidget);
         expect(find.byTooltip('Edit item'), findsNothing);
         await tester.tap(find.byTooltip('Remove item').last);
@@ -652,6 +652,7 @@ void main() {
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
         expect(saved?['amount'], '4.00');
+        expect(saved!.containsKey('recurring'), isFalse);
         expect(saved?['currency'], 'USD');
         final items = saved?['items'] as List;
         expect(items.first['id'], 7);

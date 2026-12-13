@@ -341,7 +341,6 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
       context,
       MaterialPageRoute(
         builder: (_) => ScanReceiptPage(
-          onScheduleCreated: _watchScheduleCategory,
           onCategorised: () {
             if (mounted) _refreshList();
           },

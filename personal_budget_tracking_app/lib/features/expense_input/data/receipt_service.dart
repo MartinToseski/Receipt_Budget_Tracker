@@ -115,8 +115,6 @@ class ReceiptService {
     required double amount,
     required String currency,
     String category = '',
-    bool recurring = false,
-    String? frequency,
     required List<Map<String, dynamic>> items,
   }) async {
     final response = await http.post(
@@ -132,8 +130,6 @@ class ReceiptService {
         'amount': amount.toStringAsFixed(2),
         'currency': currency,
         'category': category,
-        'recurring': recurring,
-        'frequency': ?frequency,
         'items': items,
       }),
     );

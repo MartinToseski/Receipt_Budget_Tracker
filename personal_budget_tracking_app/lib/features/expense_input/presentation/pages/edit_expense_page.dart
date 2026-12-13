@@ -46,7 +46,7 @@ class _EditExpensePageState extends State<EditExpensePage> {
       currency: data.currency,
       date: data.date,
       category: data.category,
-      recurring: data.recurring,
+      recurring: widget.expense.recurring,
       items: [
         ...data.items.map((item) => item.toRecord()),
         ...widget.expense.items.where((item) => item.isSummary),
@@ -107,8 +107,6 @@ class _EditExpensePageState extends State<EditExpensePage> {
             initialMerchant: expense.merchant,
             initialDate: expense.date,
             initialCategory: expense.category.isEmpty ? null : expense.category,
-            initialRecurring: expense.recurring,
-            canChangeRecurring: expense.source != 'recurring',
             initialItems: expense.items
                 .where((item) => !item.isSummary)
                 .map(ReceiptLineItem.fromRecord)

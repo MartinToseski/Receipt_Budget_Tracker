@@ -17,10 +17,20 @@ class CreatedExpense {
 }
 
 class CreateExpensePage extends StatefulWidget {
-  const CreateExpensePage({super.key, this.receiptId, this.initialMerchant});
+  const CreateExpensePage({super.key})
+    : receiptId = null,
+      initialMerchant = null,
+      allowRecurring = true;
+
+  const CreateExpensePage.fromScanner({
+    super.key,
+    this.receiptId,
+    this.initialMerchant,
+  }) : allowRecurring = false;
 
   final int? receiptId;
   final String? initialMerchant;
+  final bool allowRecurring;
 
   @override
   State<CreateExpensePage> createState() => _CreateExpensePageState();
@@ -40,7 +50,7 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
 
     try {
       final receiptId = widget.receiptId;
-      if (receiptId == null && data.recurring) {
+      if (widget.allowRecurring && data.recurring) {
         final schedule = await RecurringExpenseService().create(
           RecurringExpenseRecord(
             id: null,
@@ -65,7 +75,6 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
         currency: data.currency,
         date: data.date,
         category: data.category,
-        recurring: data.recurring,
         items: data.items.map((item) => item.toRecord()).toList(),
       );
 
@@ -79,8 +88,6 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
                 amount: expense.amount,
                 currency: expense.currency,
                 category: expense.category,
-                recurring: expense.recurring,
-                frequency: expense.recurring ? data.frequency : null,
                 items: expense.items.map((item) => item.toJson()).toList(),
               ),
             );
@@ -127,8 +134,9 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
             initialMerchant: widget.initialMerchant,
             calculateAmountFromItems: widget.receiptId == null,
             requiresPricedItems: widget.receiptId != null,
-            showRecurringFrequency: true,
-            createScheduleOnly: widget.receiptId == null,
+            canChangeRecurring: widget.allowRecurring,
+            showRecurringFrequency: widget.allowRecurring,
+            createScheduleOnly: widget.allowRecurring,
             showTodayLabel: true,
             isSubmitting: _isSaving,
             onSubmit: _saveExpense,

@@ -107,8 +107,6 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
   late final List<String> _warnings;
 
   bool _isSaving = false;
-  bool _recurring = false;
-  String _frequency = 'monthly';
   String? _category;
 
   String get _currency => _currencyController.text.trim().toUpperCase();
@@ -305,8 +303,6 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
         amount: amount,
         currency: _currency,
         category: _category ?? '',
-        recurring: _recurring,
-        frequency: _recurring ? _frequency : null,
         items: itemData,
       );
 
@@ -440,21 +436,6 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
                           ),
                         for (var i = 0; i < _items.length; i++)
                           _buildItemEditor(i),
-                        const SizedBox(height: 16),
-                        RecurringToggleCard(
-                          value: _recurring,
-                          description: 'Set how often this expense repeats',
-                          onChanged: (value) =>
-                              setState(() => _recurring = value),
-                        ),
-                        if (_recurring) ...[
-                          const SizedBox(height: 12),
-                          RecurringFrequencyField(
-                            frequency: _frequency,
-                            onChanged: (value) =>
-                                setState(() => _frequency = value),
-                          ),
-                        ],
                         if (_warnings.isNotEmpty) ...[
                           const SizedBox(height: 16),
                           _buildWarnings(),
