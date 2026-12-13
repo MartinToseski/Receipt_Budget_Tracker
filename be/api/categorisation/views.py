@@ -35,7 +35,7 @@ def _with_totals(category, year, month):
     return category
 
 
-class CategoryViewSet(viewsets.ModelViewSet):
+class CategoryController(viewsets.ModelViewSet):
     """«control» CategoryController (robustness diagrams UC3 create, UC4 delete, UC5 update, UC6 view)."""
 
     serializer_class = CategorySerializer

@@ -466,7 +466,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
           InkWell(
             onTap: () => Navigator.pushReplacement(
               context,
-              MaterialPageRoute(builder: (_) => const CategoriesPage()),
+              MaterialPageRoute(builder: (_) => const CategoryIndex()),
             ),
             child: _navItem(Icons.sell_outlined, 'Categories'),
           ),

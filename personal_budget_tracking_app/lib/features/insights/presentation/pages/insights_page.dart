@@ -186,7 +186,7 @@ class _InsightsPageState extends State<InsightsPage> {
                       onPressed: () => Navigator.pushReplacement(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const CategoriesPage(),
+                          builder: (_) => const CategoryIndex(),
                         ),
                       ),
                       child: const Column(

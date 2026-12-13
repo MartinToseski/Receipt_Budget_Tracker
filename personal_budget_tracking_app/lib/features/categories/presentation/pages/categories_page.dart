@@ -42,11 +42,11 @@ class CategoryIconTile extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// «boundary» CategoryIndex (robustness diagrams UC3–UC6).
-class CategoriesPage extends StatefulWidget {
-  const CategoriesPage({super.key});
+class CategoryIndex extends StatefulWidget {
+  const CategoryIndex({super.key});
 
   @override
-  State<CategoriesPage> createState() => _CategoriesPageState();
+  State<CategoryIndex> createState() => _CategoryIndexState();
 }
 
 const _monthNames = [
@@ -72,7 +72,7 @@ String _monthName(String? month) {
       : '';
 }
 
-class _CategoriesPageState extends State<CategoriesPage> {
+class _CategoryIndexState extends State<CategoryIndex> {
   bool _loading = true;
   String? _error;
 
@@ -522,7 +522,7 @@ Future<Category?> showCreateCategorySheet(BuildContext context) {
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        child: _CategoryForm(
+        child: CategoryForm(
           header: Row(
             children: [
               const Expanded(
@@ -569,7 +569,7 @@ class EditCategoryPage extends StatelessWidget {
     if (category.isDefault) {
       await showDialog<void>(
         context: context,
-        builder: (dialogContext) => _CategoryDialog(
+        builder: (dialogContext) => DeleteConfirmation(
           icon: Icons.info_outline,
           iconColor: ExpenseColors.green,
           iconBackground: _mint,
@@ -590,7 +590,7 @@ class EditCategoryPage extends StatelessWidget {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => _CategoryDialog(
+      builder: (dialogContext) => DeleteConfirmation(
         icon: Icons.delete_outline,
         iconColor: ExpenseColors.danger,
         iconBackground: ExpenseColors.dangerSoft,
@@ -655,7 +655,7 @@ class EditCategoryPage extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 500),
-              child: _CategoryForm(
+              child: CategoryForm(
                 initial: category,
                 header: Column(
                   children: [
@@ -699,11 +699,12 @@ class EditCategoryPage extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// Saves on the server; throws [CategoryException] with field errors on failure.
-typedef _Submit = Future<void> Function(String name, String iconKey);
+typedef CategorySubmit = Future<void> Function(String name, String iconKey);
 
 /// «boundary» CategoryForm (robustness diagrams UC3 and UC5).
-class _CategoryForm extends StatefulWidget {
-  const _CategoryForm({
+class CategoryForm extends StatefulWidget {
+  const CategoryForm({
+    super.key,
     required this.header,
     required this.submitLabel,
     required this.onSubmit,
@@ -713,15 +714,15 @@ class _CategoryForm extends StatefulWidget {
 
   final Widget header;
   final String submitLabel;
-  final _Submit onSubmit;
+  final CategorySubmit onSubmit;
   final Category? initial;
   final String? note;
 
   @override
-  State<_CategoryForm> createState() => _CategoryFormState();
+  State<CategoryForm> createState() => _CategoryFormState();
 }
 
-class _CategoryFormState extends State<_CategoryForm> {
+class _CategoryFormState extends State<CategoryForm> {
   late final _name = TextEditingController(text: widget.initial?.name);
   late String _icon = widget.initial?.iconKey ?? categoryStyles.keys.first;
   bool _submitted = false;
@@ -917,8 +918,9 @@ class _IconChoice extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// «boundary» DeleteConfirmation (robustness diagram UC4).
-class _CategoryDialog extends StatelessWidget {
-  const _CategoryDialog({
+class DeleteConfirmation extends StatelessWidget {
+  const DeleteConfirmation({
+    super.key,
     required this.icon,
     required this.iconColor,
     required this.iconBackground,

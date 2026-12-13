@@ -775,7 +775,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const CategoriesPage(),
+                  builder: (_) => const CategoryIndex(),
                 ),
               );
             },
