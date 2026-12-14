@@ -25,8 +25,9 @@ class LoginPage extends StatefulWidget {
   }
 
   static bool get isOrganiser {
-    final value = currentUser?['is_organiser'];
-    return value == true;
+    final role = currentUser?['role'];
+    if (role == null) return currentUser?['is_organiser'] == true;
+    return role.toString().toLowerCase() == 'challenge_organiser';
   }
 
   @override

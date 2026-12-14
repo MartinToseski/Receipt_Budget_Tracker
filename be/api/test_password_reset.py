@@ -2,7 +2,7 @@ import re
 from datetime import timedelta
 from unittest.mock import patch
 
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -10,6 +10,9 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from .models import PasswordResetCode
+
+
+User = get_user_model()
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -20,7 +23,6 @@ class PasswordResetTests(TestCase):
         self.user = User.objects.create_user(
             username="reset@example.com",
             email="reset@example.com",
-            first_name="Reset User",
             password=self.password,
         )
 

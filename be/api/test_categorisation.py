@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import httpx2
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
@@ -17,6 +17,9 @@ from .categorisation.views import CategoryController
 from .challenges.challenge_service import evaluate_expense_for_challenges
 from .models import Category, Challenge, ChallengeCategory, ChallengeParticipant, Expense, ExpenseItem, RecurringExpense
 from .recurring import generate_due_expenses
+
+
+User = get_user_model()
 
 
 def make_user(email):
@@ -274,7 +277,7 @@ class ChallengeExpenseCategoryTests(CategoryApiTestCase):
         )
         participant = ChallengeParticipant.objects.create(challenge=challenge, user=self.user)
         ChallengeCategory.objects.create(challenge=challenge, category=other_food)
-        expense = self.make_expense("12.00", "Food", items=["Milk", "Bread"])
+        expense = self.make_expense("12.00", "Food", date=timezone.localdate(), items=["Milk", "Bread"])
         evaluate_expense_for_challenges(expense.pk)
         participant.refresh_from_db()
         self.assertEqual(participant.current_spent, 0)

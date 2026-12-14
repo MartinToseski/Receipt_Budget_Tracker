@@ -1,40 +1,22 @@
 [
 {
-  "model": "auth.user",
+  "model": "accounts.user",
   "pk": 1,
   "fields": {
     "password": "bcrypt$$2b$12$B7tRSSEJpgICUyWlMFDPPeIexeUXgcU3x0/49f7nv82kzFglzDMIe",
-    "last_login": null,
-    "is_superuser": false,
     "username": "test@example.com",
-    "first_name": "test",
-    "last_name": "",
     "email": "test@example.com",
-    "is_staff": false,
-    "is_active": true,
-    "date_joined": "2026-12-13T07:31:34.195Z",
-    "groups": [],
-    "user_permissions": []
+    "role": "user"
   }
 },
 {
-  "model": "auth.user",
+  "model": "accounts.user",
   "pk": 2,
   "fields": {
     "password": "bcrypt$$2b$12$bklOdInH1LNm.ZGXa1isKe8Ddp3OFSGVjQL2PmI./h7wpCWz2VCzy",
-    "last_login": null,
-    "is_superuser": false,
     "username": "organiser1@example.com",
-    "first_name": "",
-    "last_name": "",
     "email": "organiser1@example.com",
-    "is_staff": false,
-    "is_active": true,
-    "date_joined": "2026-12-13T07:33:34.810Z",
-    "groups": [
-      1
-    ],
-    "user_permissions": []
+    "role": "challenge_organiser"
   }
 },
 {

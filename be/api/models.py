@@ -38,6 +38,17 @@ class Challenge(models.Model):
     def has_started(self):
         return timezone.localdate() >= self.start_date
 
+    @property
+    def status(self):
+        today = timezone.localdate()
+        if self.end_date < today:
+            return "Finished"
+        if not self.is_active:
+            return "Inactive"
+        if self.start_date > today:
+            return "Upcoming"
+        return "Active"
+
 
 class ChallengeCategory(models.Model):
     challenge = models.ForeignKey(

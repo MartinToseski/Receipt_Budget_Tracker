@@ -26,7 +26,7 @@ def is_email_verified(user):
 
 def verification_email_body(user, code):
     return (
-        f"Hi {user.first_name or 'there'},\n\n"
+        f"Hi {user.username or 'there'},\n\n"
         "Thanks for creating your Budget Tracker account.\n\n"
         f"Use this verification code to verify your email: {code}\n\n"
         "This code will expire in 10 minutes. If you did not create this account, "
@@ -40,7 +40,7 @@ def verification_email_html(user, code):
     return render_to_string(
         "api/emails/verification.html",
         {
-            "user_name": user.first_name or "there",
+            "user_name": user.username or "there",
             "code": code,
             "expiration": "10 minutes",
         },
@@ -49,7 +49,7 @@ def verification_email_html(user, code):
 
 def password_reset_email_body(user, code):
     return (
-        f"Hi {user.first_name or 'there'},\n\n"
+        f"Hi {user.username or 'there'},\n\n"
         "We received a request to reset your Budget Tracker password.\n\n"
         f"Use this password reset code: {code}\n\n"
         "This code will expire in 10 minutes. If you did not request a password reset, "
@@ -63,7 +63,7 @@ def password_reset_email_html(user, code):
     return render_to_string(
         "api/emails/password_reset.html",
         {
-            "user_name": user.first_name or "there",
+            "user_name": user.username or "there",
             "code": code,
             "expiration": "10 minutes",
         },
@@ -133,8 +133,6 @@ def verify_code(user, code):
     verification.code_hash = ""
     verification.verified_at = now
     verification.save(update_fields=["code_hash", "verified_at"])
-    user.is_active = True
-    user.save(update_fields=["is_active"])
     return True, "Email verified successfully."
 
 
@@ -192,7 +190,7 @@ def _report_context(user, report, first, analysis):
         trend_background = "#EAF6F0"
 
     return {
-        "user_name": user.first_name or "there",
+        "user_name": user.username or "there",
         "period_label": first.strftime("%B %Y"),
         "analysis": analysis,
         "category_rows": category_rows,
@@ -217,7 +215,7 @@ def _report_email_body_from_analysis(user, first, analysis):
         trend = "no previous spending baseline available"
 
     return (
-        f"Hello {user.first_name or 'there'},\n\n"
+        f"Hello {user.username or 'there'},\n\n"
         f"Your Budget Tracker report for {first.strftime('%B %Y')}\n\n"
         f"Total spending: {analysis['total_spending']}\n"
         f"Expense count: {analysis['expense_count']}\n"

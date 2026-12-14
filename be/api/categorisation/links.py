@@ -19,14 +19,10 @@ def assign(expense, category):
 
 def assign_if_uncategorised(expense_id, category):
     default = get_default_category(category.user)
-    timestamp = timezone.now()
     changed = Expense.objects.filter(
         pk=expense_id, user_id=category.user_id, category=default,
-    ).update(category=category, updated_at=timestamp)
+    ).update(category=category, updated_at=timezone.now())
     if changed:
-        RecurringExpense.objects.filter(
-            user_id=category.user_id, category=default, occurrences__expense_id=expense_id,
-        ).update(category=category, updated_at=timestamp)
         evaluate_expense_for_challenges(expense_id)
     return bool(changed)
 

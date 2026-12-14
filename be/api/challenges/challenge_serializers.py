@@ -9,6 +9,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
     participant_count = serializers.IntegerField(source="participants.count", read_only=True)
     is_joined = serializers.SerializerMethodField()
     is_organiser = serializers.SerializerMethodField()
+    status = serializers.CharField(read_only=True)
     category_ids = serializers.ListField(
         child=serializers.IntegerField(),
         write_only=True,
@@ -32,6 +33,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
             "max_budget",
             "max_strikes",
             "is_active",
+            "status",
             "category_ids",
             "tracked_categories",
             "participant_count",
@@ -43,7 +45,7 @@ class ChallengeSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if not request or not request.user or not request.user.is_authenticated:
             return False
-        return obj.organiser_id == request.user.id
+        return request.user.is_organiser and obj.organiser_id == request.user.id
 
     def get_is_joined(self, obj):
         request = self.context.get("request")
@@ -75,12 +77,6 @@ class ChallengeSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError("Challenge rules cannot be modified once the challenge has started.")
 
         return attrs
-
-    def get_is_organiser(self, obj):
-        request = self.context.get("request")
-        if not request or not request.user or not request.user.is_authenticated:
-            return False
-        return obj.organiser_id == request.user.id
 
     def _sync_categories(self, challenge, category_ids):
         if category_ids is None:

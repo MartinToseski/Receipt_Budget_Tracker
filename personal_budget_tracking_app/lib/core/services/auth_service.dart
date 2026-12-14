@@ -34,7 +34,7 @@ class AuthService {
 
   // REGISTER
   Future<Map<String, dynamic>> register({
-    required String fullName,
+    required String username,
     required String email,
     required String password,
     required String confirmPassword,
@@ -47,7 +47,7 @@ class AuthService {
           'Accept': 'application/json',
         },
         body: jsonEncode({
-          'full_name': fullName.trim(),
+          'username': username.trim(),
           'email': email.trim(),
           'password': password,
           'confirm_password': confirmPassword,
@@ -374,7 +374,8 @@ class AuthService {
   Future<String> getCurrentUserName() async {
     final user = await getSavedUser();
 
-    return user?['full_name']?.toString() ??
+    return user?['username']?.toString() ??
+        user?['full_name']?.toString() ??
         user?['name']?.toString() ??
         'User';
   }

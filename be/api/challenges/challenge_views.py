@@ -1,4 +1,4 @@
-from django.contrib.auth.models import Group
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
@@ -8,25 +8,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .challenge_serializers import ChallengeSerializer, LeaderboardEntrySerializer
-from .challenge_service import calculate_score
+from .challenge_service import calculate_score, refresh_progress
 from ..models import Category, Challenge, ChallengeCategory, ChallengeParticipant
 
 
-def _in_organiser_group(user) -> bool:
-    return bool(
-        user
-        and user.is_authenticated
-        and user.groups.filter(name__iexact="organiser").exists()
-    )
+def _is_organiser(user) -> bool:
+    return user.is_authenticated and user.is_organiser
 
 
 class IsChallengeOrganiser(permissions.BasePermission):
-    message = "Only users in the Organiser group who own this challenge can modify or delete it."
+    message = "Only the organiser who owns this challenge can modify or delete it."
 
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
             return True
-        return _in_organiser_group(request.user) and obj.organiser_id == request.user.id
+        return _is_organiser(request.user) and obj.organiser_id == request.user.id
 
 
 class ChallengeViewSet(viewsets.ModelViewSet):
@@ -51,8 +47,8 @@ class ChallengeViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
-        if not _in_organiser_group(self.request.user):
-            raise PermissionDenied("Only users in the Organiser group can create challenges.")
+        if not _is_organiser(self.request.user):
+            raise PermissionDenied("Only users with the Challenge Organiser role can create challenges.")
         serializer.save(organiser=self.request.user)
 
     @action(detail=True, methods=["get"], url_path="leaderboard")
@@ -60,6 +56,7 @@ class ChallengeViewSet(viewsets.ModelViewSet):
         challenge = self.get_object()
         participants = list(challenge.participants.select_related("user"))
         for participant in participants:
+            refresh_progress(participant, challenge)
             participant.score = calculate_score(participant, challenge)
 
         participants.sort(key=lambda p: (-p.score, p.strike_count, p.joined_date, p.id))
@@ -76,13 +73,15 @@ class ChallengeViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get"], url_path="participants")
     def participants(self, request, pk=None):
         challenge = self.get_object()
-        if not _in_organiser_group(request.user) or challenge.organiser_id != request.user.id:
+        if not _is_organiser(request.user) or challenge.organiser_id != request.user.id:
             return Response(
                 {"detail": "Only the challenge organiser can view participants."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        qs = challenge.participants.select_related("user").order_by("joined_date", "id")
+        participants = list(challenge.participants.select_related("user").order_by("joined_date", "id"))
+        for participant in participants:
+            refresh_progress(participant, challenge)
         data = [
             {
                 "id": p.id,
@@ -91,9 +90,10 @@ class ChallengeViewSet(viewsets.ModelViewSet):
                 "email": p.user.email,
                 "status": p.status,
                 "strike_count": p.strike_count,
+                "score": calculate_score(p, challenge),
                 "joined_date": p.joined_date,
             }
-            for p in qs
+            for p in participants
         ]
         return Response({"participants": data})
 
@@ -104,7 +104,7 @@ class ChallengeViewSet(viewsets.ModelViewSet):
     )
     def remove_participant(self, request, pk=None, identifier=None):
         challenge = self.get_object()
-        if not _in_organiser_group(request.user) or challenge.organiser_id != request.user.id:
+        if not _is_organiser(request.user) or challenge.organiser_id != request.user.id:
             return Response(
                 {"detail": "Only the challenge organiser can remove participants."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -136,6 +136,7 @@ class ChallengeViewSet(viewsets.ModelViewSet):
 class ChallengeJoinView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, pk):
         challenge = get_object_or_404(Challenge, pk=pk, is_active=True)
         if timezone.localdate() > challenge.end_date:
@@ -168,6 +169,9 @@ class ChallengeJoinView(APIView):
         if not created:
             return Response({"detail": "You have already joined this challenge."}, status=status.HTTP_409_CONFLICT)
 
+        ChallengeCategory.objects.filter(challenge=challenge, category__user=request.user).exclude(
+            category__in=categories_to_link,
+        ).delete()
         for cat in categories_to_link:
             ChallengeCategory.objects.get_or_create(challenge=challenge, category=cat)
 

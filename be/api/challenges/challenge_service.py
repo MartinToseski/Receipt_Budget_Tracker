@@ -1,7 +1,8 @@
 from decimal import Decimal
 from django.db import transaction
+from django.utils import timezone
 
-from ..models import Challenge, ChallengeParticipant
+from ..models import Challenge, ChallengeParticipant, Expense
 
 
 def calculate_score(participant, challenge):
@@ -20,12 +21,41 @@ def calculate_score(participant, challenge):
     return max(Decimal("0.00"), min(Decimal("100.00"), ratio * Decimal("100.00"))).quantize(Decimal("0.01"))
 
 
+def refresh_progress(participant, challenge):
+    """Recalculate from recorded expenses so the same expense is counted only once."""
+    if not challenge.is_active or participant.status == ChallengeParticipant.Status.COMPLETED:
+        return
+
+    tracked_categories = [
+        link.category_id for link in challenge.challenge_categories.all()
+        if link.category.user_id == participant.user_id
+    ]
+    amounts = Expense.objects.filter(
+        user_id=participant.user_id,
+        category_id__in=tracked_categories,
+        date__range=(max(challenge.start_date, participant.joined_date), min(challenge.end_date, timezone.localdate())),
+        amount__gt=0,
+    ).order_by("date", "id").values_list("amount", flat=True)
+    spent = Decimal("0.00")
+    strikes = 0
+    for amount in amounts:
+        spent += amount
+        if challenge.challenge_type == Challenge.ChallengeType.ZERO_SPEND or (
+            challenge.max_budget is not None and spent > challenge.max_budget
+        ):
+            strikes += 1
+
+    participant.current_spent = float(spent)
+    participant.strike_count = strikes
+    participant.status = (
+        ChallengeParticipant.Status.FAILED if strikes > challenge.max_strikes else ChallengeParticipant.Status.ACTIVE
+    )
+
+
 @transaction.atomic
 def evaluate_expense_for_challenges(expense_id):
-    from ..models import Expense
-
     expense = Expense.objects.filter(pk=expense_id).first()
-    if expense is None or expense.amount <= 0:
+    if expense is None:
         return
 
     participations = (
@@ -34,7 +64,7 @@ def evaluate_expense_for_challenges(expense_id):
         .prefetch_related("challenge__challenge_categories__category")
         .filter(
             user_id=expense.user_id,
-            status=ChallengeParticipant.Status.ACTIVE,
+            status__in=(ChallengeParticipant.Status.ACTIVE, ChallengeParticipant.Status.FAILED),
             challenge__is_active=True,
             challenge__start_date__lte=expense.date,
             challenge__end_date__gte=expense.date,
@@ -42,23 +72,5 @@ def evaluate_expense_for_challenges(expense_id):
     )
 
     for participant in participations:
-        challenge = participant.challenge
-        if not any(
-            link.category_id == expense.category_id and link.category.user_id == participant.user_id
-            for link in challenge.challenge_categories.all()
-        ):
-            continue
-
-        updated_spent = Decimal(str(participant.current_spent)) + expense.amount
-        participant.current_spent = float(updated_spent)
-
-        if challenge.challenge_type == Challenge.ChallengeType.ZERO_SPEND:
-            participant.strike_count += 1
-        elif challenge.challenge_type == Challenge.ChallengeType.BUDGET_CAP and challenge.max_budget is not None:
-            if updated_spent > Decimal(str(challenge.max_budget)):
-                participant.strike_count += 1
-
-        if participant.strike_count > challenge.max_strikes:
-            participant.status = ChallengeParticipant.Status.FAILED
-
+        refresh_progress(participant, participant.challenge)
         participant.save(update_fields=["current_spent", "strike_count", "status"])

@@ -1,9 +1,9 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.conf import settings
-from django.contrib.auth.models import User
+from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
-from django.contrib.auth import authenticate
+from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
@@ -18,20 +18,26 @@ from .models import (
 )
 
 
+User = get_user_model()
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    is_organiser = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = User
+        fields = ["id", "username", "email", "role", "is_organiser"]
+        read_only_fields = fields
+
+
 class RegistrationSerializer(serializers.Serializer):
-    full_name = serializers.CharField(max_length=150)
+    username = serializers.CharField(max_length=150, required=False, validators=[UnicodeUsernameValidator()])
     email = serializers.EmailField(max_length=150)
     password = serializers.CharField(
         write_only=True,
         validators=[validate_password]
     )
     confirm_password = serializers.CharField(write_only=True)
-
-    def validate_full_name(self, value):
-        value = value.strip()
-        if not value:
-            raise serializers.ValidationError("Full name cannot be empty.")
-        return value
 
     def validate_email(self, value):
         value = value.strip().lower()
@@ -42,18 +48,19 @@ class RegistrationSerializer(serializers.Serializer):
     def validate(self, attrs):
         if attrs["password"] != attrs["confirm_password"]:
             raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
+        # Older app builds submit a full name. Their accounts can keep using email as the username.
+        username = User.normalize_username(attrs.get("username", attrs["email"]))
+        if User.objects.filter(username__iexact=username).exists():
+            raise serializers.ValidationError({"username": "This username is already taken."})
+        attrs["username"] = username
         return attrs
 
     @transaction.atomic
     def create(self, validated_data):
-        full_name = validated_data["full_name"]
-        email = validated_data["email"]
         user = User.objects.create_user(
-            username=email,
-            email=email,
-            first_name=full_name,
+            username=validated_data["username"],
+            email=validated_data["email"],
             password=validated_data["password"],
-            is_active=False,
         )
         issue_verification_code(user)
         return user
@@ -66,14 +73,14 @@ class LoginSerializer(serializers.Serializer):
     def validate(self, attrs):
         email = attrs["email"].strip().lower()
         password = attrs["password"]
-        user = authenticate(username=email, password=password)
+        candidate = User.objects.filter(email__iexact=email).first()
+        user = authenticate(username=candidate.username if candidate else email, password=password)
 
-        if user is None:
-            candidate = User.objects.filter(email__iexact=email).first()
+        if user is None or candidate is None or user.pk != candidate.pk:
             if (
                 candidate is not None
-                and candidate.check_password(password)
                 and not is_email_verified(candidate)
+                and candidate.check_password(password)
             ):
                 raise serializers.ValidationError({
                     "detail": "Please verify your email before logging in."

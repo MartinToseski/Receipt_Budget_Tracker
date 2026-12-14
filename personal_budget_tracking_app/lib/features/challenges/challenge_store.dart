@@ -194,6 +194,12 @@ class Challenge {
   String title;
   String description;
   String status;
+  String get statusLabel => switch (status.trim().toLowerCase()) {
+    'upcoming' => 'Upcoming',
+    'finished' || 'past' => 'Finished',
+    'inactive' => 'Inactive',
+    _ => 'Active',
+  };
   String type;
   String categoryName;
   String trackedCategory;
@@ -290,6 +296,13 @@ class Challenge {
 
     final start = DateTime.tryParse((json['start_date'] ?? '').toString());
     final end = DateTime.tryParse((json['end_date'] ?? '').toString());
+    final today = DateUtils.dateOnly(DateTime.now());
+    final status = json['status'] ?? switch ((start, end)) {
+      (_, final endDate?) when today.isAfter(DateUtils.dateOnly(endDate)) => 'Finished',
+      _ when json['is_active'] == false => 'Inactive',
+      (final startDate?, _) when today.isBefore(DateUtils.dateOnly(startDate)) => 'Upcoming',
+      _ => 'Active',
+    };
 
     final rawTrackedNames = json['tracked_category_names'] ?? json['tracked_categories'];
     final trackedNames = rawTrackedNames is List
@@ -312,7 +325,7 @@ class Challenge {
       id: (json['id'] ?? '').toString(),
       title: title,
       description: (json['description'] ?? '').toString(),
-      status: (json['status'] ?? 'active').toString(),
+      status: status.toString(),
       type: (json['type'] ?? json['challenge_type'] ?? 'Spending Limit').toString(),
       categoryName: (json['category_name'] ?? json['category'] ?? '').toString(),
       trackedCategory: (json['tracked_category'] ?? '').toString(),

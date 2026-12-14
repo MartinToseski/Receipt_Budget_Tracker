@@ -3,7 +3,7 @@ from datetime import datetime, time, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
 from django.test import TestCase, override_settings
@@ -11,9 +11,13 @@ from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from accounts.models import UserRole
 from .categorisation.service import get_default_category
 from .emailing import is_email_verified
 from .models import Category, EmailVerification, Expense, MonthlyReport, MonthlyReportEmailSchedule
+
+
+User = get_user_model()
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -22,11 +26,26 @@ class EmailVerificationTests(TestCase):
         self.client = APIClient()
         self.password = "StrongPassword123!"
         self.payload = {
-            "full_name": "New User",
+            "username": "new-user",
             "email": "new@example.com",
             "password": self.password,
             "confirm_password": self.password,
         }
+
+    def test_registration_stores_only_account_fields_and_does_not_grant_a_role(self):
+        response = self.client.post("/api/register/", {
+            **self.payload, "age": 24, "gender": "woman", "nationality": "Lithuanian",
+            "role": UserRole.CHALLENGE_ORGANISER,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        user = User.objects.get(email=self.payload["email"])
+        self.assertEqual(user.username, "new-user")
+        self.assertEqual(
+            {field.name for field in User._meta.local_concrete_fields},
+            {"id", "username", "email", "password", "role"},
+        )
+        self.assertEqual(user.role, UserRole.USER)
+        self.assertNotIn("password", response.data["user"])
 
     def _register(self):
         response = self.client.post("/api/register/", self.payload, format="json")
@@ -125,7 +144,6 @@ class MonthlyReportEmailTests(TestCase):
         self.user = User.objects.create_user(
             username="report@example.com",
             email="report@example.com",
-            first_name="Report User",
             password="StrongPassword123!",
         )
         self.client = APIClient()

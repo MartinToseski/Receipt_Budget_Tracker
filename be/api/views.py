@@ -1,8 +1,7 @@
 import logging
 
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.hashers import check_password
-from django.contrib.auth.models import Group, User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -35,6 +34,7 @@ from .serializers import (
     RegistrationSerializer,
     ResetPasswordSerializer,
     ReportEmailScheduleSerializer,
+    UserProfileSerializer,
 )
 
 
@@ -44,8 +44,7 @@ PASSWORD_RESET_GENERIC_MESSAGE = (
 )
 
 
-def _user_is_organiser(user) -> bool:
-    return user.groups.filter(name__iexact="organiser").exists()
+User = get_user_model()
 
 
 class RegistrationView(APIView):
@@ -68,11 +67,7 @@ class RegistrationView(APIView):
                 {
                     "message": "Registration successful. Check your email for a verification code.",
                     "email_verification_required": True,
-                    "user": {
-                        "id": user.id,
-                        "full_name": user.first_name,
-                        "email": user.email,
-                    },
+                    "user": UserProfileSerializer(user).data,
                 },
                 status=status.HTTP_201_CREATED,
             )
@@ -165,18 +160,12 @@ class LoginView(APIView):
             user = serializer.validated_data["user"]
 
             token, created = Token.objects.get_or_create(user=user)
-            is_organiser = _user_is_organiser(user)
 
             return Response(
                 {
                     "message": "Login successful.",
                     "token": token.key,
-                    "user": {
-                        "id": user.id,
-                        "full_name": user.first_name,
-                        "email": user.email,
-                        "is_organiser": is_organiser,
-                    },
+                    "user": UserProfileSerializer(user).data,
                 },
                 status=status.HTTP_200_OK,
             )
@@ -290,16 +279,7 @@ class CurrentUserView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        user = request.user
-
-        return Response(
-            {
-                "id": user.id,
-                "full_name": user.first_name,
-                "email": user.email,
-                "is_organiser": _user_is_organiser(user),
-            }
-        )
+        return Response(UserProfileSerializer(request.user).data)
 
 
 class ExpenseListFilters(serializers.Serializer):
@@ -394,8 +374,7 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_create(self, serializer):
-        expense = serializer.save(user=self.request.user)
-        transaction.on_commit(lambda: evaluate_expense_for_challenges(expense.id))
+        serializer.save(user=self.request.user)
 
     def perform_update(self, serializer):
         expense = serializer.save()

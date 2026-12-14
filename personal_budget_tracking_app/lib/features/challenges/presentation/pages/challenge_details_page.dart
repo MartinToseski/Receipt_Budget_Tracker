@@ -723,7 +723,7 @@ class _ChallengeDetailsPageState extends State<ChallengeDetailsPage> {
                               Row(
                                 children: [
                                   _buildTag(
-                                    c.status,
+                                    c.statusLabel,
                                     const Color(0xFFE3EDFB),
                                     const Color(0xFF3B7DD8),
                                   ),

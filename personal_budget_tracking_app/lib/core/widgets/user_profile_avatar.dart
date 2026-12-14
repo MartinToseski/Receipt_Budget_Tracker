@@ -17,7 +17,10 @@ class _UserProfileAvatarState extends State<UserProfileAvatar> {
   late final _profile = _authService.getCurrentUserProfile();
 
   String _name(Map<String, dynamic>? profile) =>
-      (profile?['full_name'] ?? profile?['name'])?.toString().trim() ?? '';
+      (profile?['username'] ?? profile?['full_name'] ?? profile?['name'])
+          ?.toString()
+          .trim() ??
+      '';
 
   Widget _avatar(Map<String, dynamic>? profile, double radius) {
     final name = _name(profile);

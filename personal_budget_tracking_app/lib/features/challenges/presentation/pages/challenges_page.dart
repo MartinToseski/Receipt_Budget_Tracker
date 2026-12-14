@@ -81,31 +81,6 @@ class _ChallengesPageState extends State<ChallengesPage> {
     }
   }
 
-  DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
-
-  DateTime? _parseDate(dynamic value) {
-    if (value == null) return null;
-    if (value is DateTime) return _dateOnly(value);
-    final raw = value.toString().trim();
-    if (raw.isEmpty) return null;
-    final parsed = DateTime.tryParse(raw);
-    return parsed != null ? _dateOnly(parsed) : null;
-  }
-
-  String _computedStatus(Challenge c) {
-    final today = _dateOnly(DateTime.now());
-    final start = _parseDate(c.startDate);
-    final end = _parseDate(c.endDate);
-
-    if (start != null && today.isBefore(start)) {
-      return 'Upcoming';
-    }
-    if (end != null && today.isAfter(end)) {
-      return 'Finished';
-    }
-    return 'Active';
-  }
-
   String _normalizedTypeKey(String? rawType) {
     final normalized = (rawType ?? '')
         .trim()
@@ -166,7 +141,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
       if (selectedFilter == 'Joined' && !c.isJoined) {
         return false;
       }
-      if (selectedStatus != null && _computedStatus(c) != selectedStatus) {
+      if (selectedStatus != null && c.statusLabel != selectedStatus) {
         return false;
       }
       if (selectedType != null && !_matchesTypeFilter(c, selectedType!)) {
@@ -506,7 +481,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
   }
 
   Widget _buildChallengeCard(Challenge challenge) {
-    final status = _computedStatus(challenge);
+    final status = challenge.statusLabel;
 
     return GestureDetector(
       onTap: () => _openDetails(challenge),

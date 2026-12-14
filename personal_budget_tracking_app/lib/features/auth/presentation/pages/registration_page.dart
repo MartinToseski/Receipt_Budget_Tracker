@@ -15,7 +15,7 @@ class RegistrationPage extends StatefulWidget {
 class _RegistrationPageState extends State<RegistrationPage> {
   final _formKey = GlobalKey<FormState>();
 
-  final _fullNameController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -26,7 +26,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
   @override
   void dispose() {
-    _fullNameController.dispose();
+    _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -46,7 +46,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
     try {
       await _authService.register(
-        fullName: _fullNameController.text,
+        username: _usernameController.text,
         email: _emailController.text,
         password: _passwordController.text,
         confirmPassword: _confirmPasswordController.text,
@@ -123,15 +123,15 @@ class _RegistrationPageState extends State<RegistrationPage> {
                     const SizedBox(height: 30),
 
                     AppTextField(
-                      label: 'Full name',
-                      hint: 'Your name',
-                      controller: _fullNameController,
+                      label: 'Username',
+                      hint: 'Choose a username',
+                      controller: _usernameController,
                       prefixIcon: Icons.person_outline,
                       textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.name],
+                      autofillHints: const [AutofillHints.newUsername],
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) {
-                          return 'Please enter your full name.';
+                          return 'Please enter a username.';
                         }
                         return null;
                       },

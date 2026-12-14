@@ -109,6 +109,7 @@ class _ExpenseListPageState extends State<ExpenseListPage> {
 
       setState(() {
         userName =
+            savedUser['username']?.toString() ??
             savedUser['full_name']?.toString() ??
             savedUser['name']?.toString() ??
             'User';
