@@ -239,8 +239,6 @@ class RecurringExpenseOccurrence(models.Model):
 
 
 class Category(models.Model):
-    """«entity» Category (robustness diagrams UC1–UC6). Fields follow the team's DB schema."""
-
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,

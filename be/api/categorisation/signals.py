@@ -17,8 +17,7 @@ def create_default_category(sender, instance, created, raw=False, **kwargs):
 @receiver(post_save, sender=Expense)
 def categorise_new_expense(sender, instance, created, raw=False, **kwargs):
     if created and not raw:
-        from .views import CategoryController  # local import: avoids an import cycle at app start
+        from .views import CategoryController
 
         expense_id = instance.pk
-        # The serializer adds the items after the expense in the same transaction: wait for commit.
         transaction.on_commit(lambda: CategoryController.start_auto_categorisation(expense_id))

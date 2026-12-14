@@ -1,8 +1,3 @@
-"""The only module that reads or writes Expense.category / ExpenseItem.category.
-
-Interim link by name: the text holds the category name, "" means the default category.
-The later FK migration changes only this file.
-"""
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.utils import timezone
@@ -19,7 +14,6 @@ def expenses_in(category):
     expenses = Expense.objects.filter(user=category.user)
     if not category.isDefault:
         return expenses.filter(category__iexact=category.name)
-    # The default category also gets "" and names that match no category.
     other_names = Category.objects.filter(user=category.user, isDefault=False).values(n=Lower("name"))
     return expenses.alias(c=Lower("category")).exclude(c__in=other_names)
 
@@ -30,14 +24,12 @@ def assign(expense, category):
 
 
 def assign_if_uncategorised(expense_id, category):
-    # One conditional UPDATE, so a late LLM answer never overwrites the user's choice.
     changed = (
         Expense.objects.filter(id=expense_id, user=category.user)
         .filter(_default_text_q())
         .update(category=category.name, updated_at=timezone.now())
     )
     if changed:
-        # Reuse the category on later runs of a schedule seeded by an expense.
         RecurringExpense.objects.filter(
             user=category.user, occurrences__expense_id=expense_id
         ).filter(_default_text_q()).update(category=category.name, updated_at=timezone.now())

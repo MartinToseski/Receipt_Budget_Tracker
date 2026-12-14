@@ -21,10 +21,8 @@ class CategorySerializer(serializers.ModelSerializer):
         choices=ICONS,
         error_messages={"invalid_choice": "Choose an icon from the list."},
     )
-    # Calculated from Expense rows on each read (never stored), see views._with_totals.
     spent = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     expense_count = serializers.IntegerField(read_only=True)
-    # The API keeps its snake_case keys; the model fields are camelCase.
     is_default = serializers.BooleanField(source="isDefault", read_only=True)
     created_at = serializers.DateTimeField(source="createdAt", read_only=True)
 

@@ -3,7 +3,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest import mock
 
-import httpx2  # HTTP client of the openai SDK, used only to build SDK errors
+import httpx2
 from django.contrib.auth.models import User
 from django.test import override_settings
 from django.utils import timezone
@@ -19,7 +19,6 @@ from .recurring import generate_due_expenses
 
 
 def make_user(email):
-    """A user with only the default category (starter categories removed)."""
     user = User.objects.create_user(username=email, email=email, password="pw-Secret-123")
     Category.objects.filter(user=user, isDefault=False).delete()
     return user
@@ -151,7 +150,7 @@ class ListCategoryTests(CategoryApiTestCase):
         self.make_expense("40.00", "big")
         self.make_expense("50.50", "Big")
         self.make_expense("3.00", "")
-        self.make_expense("2.00", "Deleted long ago")  # unknown name counts as default
+        self.make_expense("2.00", "Deleted long ago")
         r = self.client.get("/api/categories/summary/")
         self.assertEqual(r.status_code, 200)
         names = [c["name"] for c in r.data["categories"]]
@@ -246,8 +245,6 @@ class AssignCategoryTests(CategoryApiTestCase):
 
 
 class ScriptedLLM(llm_client.LLMClient):
-    """Returns (or raises) the scripted results in order and records the calls."""
-
     def __init__(self, *results):
         self.results = list(results)
         self.calls = []
@@ -322,7 +319,6 @@ class AutoCategorisationTests(CategoryApiTestCase):
 
         class ManualChoiceDuringCall(ScriptedLLM):
             def suggest_category(inner, *args, **kwargs):
-                # The user assigns a category while the LLM call is running.
                 self.client.put(f"/api/expenses/{self.expense.id}/category/", {"category_id": transport.id}, format="json")
                 return super().suggest_category(*args, **kwargs)
 
@@ -338,7 +334,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
                 "items": [{"product_name": "Milk", "total_price": "2.00"}],
             }, format="json")
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual(r.data["category"], "")  # saved and shown at once in the default category
+        self.assertEqual(r.data["category"], "")
         self.assertEqual(Expense.objects.get(pk=r.data["id"]).category, "Groceries")
 
     @override_settings(LLM_FAKE_ANSWER="Transport")

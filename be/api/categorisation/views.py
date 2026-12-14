@@ -48,13 +48,12 @@ class CategoryController(
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
-    """«control» CategoryController (robustness diagrams 2.1.1–2.1.5: UC1 assign, UC2 categorise automatically, UC3 create, UC4 delete, UC5 update)."""
 
     serializer_class = CategorySerializer
-    http_method_names = ["get", "post", "patch", "delete", "head", "options"]  # PUT only on the UC1 URL (urls.py)
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
-        get_default_category(self.request.user)  # users created before categorisation get one too
+        get_default_category(self.request.user)
         return Category.objects.filter(user=self.request.user)
 
     def get_object(self):
@@ -88,7 +87,6 @@ class CategoryController(
         })
 
     def assign_to_expense(self, request, pk=None):
-        """UC1: assign a category to an expense manually. pk is the expense id."""
         expense = get_object_or_404(Expense, pk=pk, user=request.user)
         serializer = AssignCategorySerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -104,19 +102,15 @@ class CategoryController(
         })
 
     def retry_auto_categorisation(self, request, pk=None):
-        """UC2: start automatic categorisation again for an uncategorised expense. pk is the expense id."""
         expense = get_object_or_404(Expense, pk=pk, user=request.user)
         if not links.category_of(expense).isDefault:
             return Response({"detail": "This expense already has a category."}, status=status.HTTP_409_CONFLICT)
         CategoryController.start_auto_categorisation(expense.id)
         return Response({"detail": "Categorisation started."}, status=status.HTTP_202_ACCEPTED)
 
-    # UC2: automatic categorisation. Outcomes are only logged (the DB schema has no result table);
-    # the client reads the expense again.
 
     @classmethod
     def start_auto_categorisation(cls, expense_id):
-        """UC2: run after the save. Never raises, so the save is never affected."""
         cls._start(expense_id, schedule=False)
 
     @classmethod
@@ -198,7 +192,7 @@ class CategoryController(
             elif assign(record.pk, category):
                 outcome = "assigned"
             else:
-                outcome = "skipped"  # the user chose a category in the meantime
+                outcome = "skipped"
             break
         return cls._log_outcome(outcome, record.pk, attempts, kind)
 
@@ -211,19 +205,15 @@ class CategoryController(
 
     @staticmethod
     def _log_outcome(outcome, record_id, attempts, kind):
-        # No merchant, items or amounts in the log.
         logger.info("categorisation outcome=%s %s=%s attempts=%s", outcome, kind, record_id, attempts)
         return outcome
 
 
 class ExpenseCategoryController(APIView):
-    """«control» ExpenseCategoryController (robustness diagram 2.1.6: UC6 view categories with expense count and total spent)."""
-
     def get(self, request):
         year, month = _parse_month(request.query_params.get("month"))
-        get_default_category(request.user)  # users created before categorisation get one too
+        get_default_category(request.user)
         categories = Category.objects.filter(user=request.user)
-        # shortcut: one totals query per category, fine for a personal list; aggregate in SQL if lists get long.
         categories = [_with_totals(c, year, month) for c in categories]
         categories.sort(key=lambda c: (-c.spent, c.name.casefold()))
         default = next(c for c in categories if c.isDefault)

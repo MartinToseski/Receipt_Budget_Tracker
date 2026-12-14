@@ -1,4 +1,3 @@
-"""Helper for the LLM API actor (robustness diagram 2.1.2). Not an analysis class: CategoryController calls it. All LLM API code stays here."""
 import json
 import re
 
@@ -22,12 +21,10 @@ class LLMUnavailable(Exception):
 
 class LLMClient:
     def suggest_category(self, merchant, item_names, category_names, timeout):
-        """Return the suggested category name, or None for "no suitable category"."""
         raise NotImplementedError
 
 
 def build_messages(merchant, item_names, category_names):
-    # Only receipt text and category names: no amounts, dates or user details.
     receipt = {"categories": category_names, "merchant": merchant, "items": item_names}
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -36,7 +33,6 @@ def build_messages(merchant, item_names, category_names):
 
 
 def parse_answer(text):
-    """Return the "category" string from the reply, or None if the reply is not valid."""
     match = re.search(r"\{.*\}", text or "", re.DOTALL)
     try:
         data = json.loads(match.group(0)) if match else None
@@ -47,10 +43,7 @@ def parse_answer(text):
 
 
 class OpenAICompatibleLLM(LLMClient):
-    """Any OpenAI-compatible Chat Completions API (Groq, Gemini, OpenRouter, ...), set by LLM_BASE_URL."""
-
     def __init__(self):
-        # max_retries=0: CategoryController.auto_categorise does the retry.
         self.client = openai.OpenAI(
             base_url=settings.LLM_BASE_URL or None,
             api_key=settings.LLM_API_KEY,
@@ -69,11 +62,10 @@ class OpenAICompatibleLLM(LLMClient):
             try:
                 reply = self.client.chat.completions.create(response_format={"type": "json_object"}, **request)
             except openai.BadRequestError:
-                # Some providers or models reject response_format: ask once more without it.
                 reply = self.client.chat.completions.create(**request)
-        except openai.APITimeoutError as error:  # subclass of APIConnectionError, so it goes first
+        except openai.APITimeoutError as error:
             raise LLMTimeout() from error
-        except openai.APIError as error:  # includes RateLimitError (429) and APIConnectionError
+        except openai.APIError as error:
             raise LLMUnavailable(type(error).__name__) from error
         if not reply.choices:
             return None
@@ -81,8 +73,6 @@ class OpenAICompatibleLLM(LLMClient):
 
 
 class FakeLLM(LLMClient):
-    """For tests and offline demos: answers settings.LLM_FAKE_ANSWER."""
-
     def suggest_category(self, merchant, item_names, category_names, timeout):
         return getattr(settings, "LLM_FAKE_ANSWER", None)
 
