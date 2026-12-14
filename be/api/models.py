@@ -167,8 +167,7 @@ class Expense(models.Model):
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default="EUR")
     date = models.DateField()
-    category = models.CharField(max_length=100, blank=True, default="")
-    recurring = models.BooleanField(default=False)
+    category = models.ForeignKey("Category", on_delete=models.RESTRICT, related_name="expenses")
     source = models.CharField(
         max_length=20,
         choices=Source.choices,
@@ -208,8 +207,6 @@ class ExpenseItem(models.Model):
         null=True,
         blank=True,
     )
-    category = models.CharField(max_length=100, blank=True, default="")
-
     # Retained to preserve historical information from the old schema.
     # New receipt items should use quantity/unit_price instead.
     detail = models.CharField(max_length=255, blank=True, default="")
@@ -238,7 +235,7 @@ class RecurringExpense(models.Model):
     name = models.CharField(max_length=255)
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default="EUR")
-    category = models.CharField(max_length=100, blank=True, default="")
+    category = models.ForeignKey("Category", on_delete=models.RESTRICT, related_name="recurring_expenses")
     start_date = models.DateField()
     frequency = models.CharField(
         max_length=20,

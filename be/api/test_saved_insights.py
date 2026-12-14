@@ -3,7 +3,8 @@ from django.urls import reverse
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from .models import Expense, MonthlyReport
+from .categorisation.service import get_default_category
+from .models import Category, Expense, MonthlyReport
 
 
 class SavedInsightsTests(APITestCase):
@@ -61,9 +62,15 @@ class SavedInsightsTests(APITestCase):
 
     def test_reports_use_live_expenses_and_previous_calendar_month(self):
         def expense(on, amount, category="food", user=None):
+            user = user or self.owner
+            if category:
+                category_obj, _ = Category.objects.get_or_create(
+                    user=user, name=category, defaults={"icon": "shopping_cart"},
+                )
+            else:
+                category_obj = get_default_category(user)
             Expense.objects.create(
-                user=user or self.owner, merchant="Store",
-                date=on, amount=amount, category=category,
+                user=user, merchant="Store", date=on, amount=amount, category=category_obj,
             )
 
         expense("2026-02-01", "20.00")
@@ -141,7 +148,7 @@ class SavedInsightsTests(APITestCase):
     def test_only_owner_can_delete_report_without_affecting_expenses_or_other_reports(self):
         expense = Expense.objects.create(
             user=self.owner, merchant="Store",
-            date="2026-03-02", amount="15.00",
+            date="2026-03-02", amount="15.00", category=get_default_category(self.owner),
         )
         report = MonthlyReport.objects.create(user=self.owner, month=3, year=2026)
         other_month = MonthlyReport.objects.create(user=self.owner, month=2, year=2026)

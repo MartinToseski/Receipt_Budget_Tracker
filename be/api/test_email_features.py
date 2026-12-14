@@ -11,8 +11,9 @@ from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from .categorisation.service import get_default_category
 from .emailing import is_email_verified
-from .models import EmailVerification, Expense, MonthlyReport, MonthlyReportEmailSchedule
+from .models import Category, EmailVerification, Expense, MonthlyReport, MonthlyReportEmailSchedule
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -176,7 +177,7 @@ class MonthlyReportEmailTests(TestCase):
             merchant="January rent",
             amount="100.00",
             date="2027-01-15",
-            category="Home",
+            category=get_default_category(self.user),
         )
         now = datetime(2027, 2, 28, 9, 0, tzinfo=dt_timezone.utc)
         with patch("django.utils.timezone.now", return_value=now):
@@ -225,26 +226,28 @@ class MonthlyReportEmailTests(TestCase):
             day_of_month=1,
             send_time=time(9, 0),
         )
+        food = Category.objects.create(user=self.user, name="Food", icon="shopping_cart")
+        travel = Category.objects.create(user=self.user, name="Travel", icon="directions_car")
         Expense.objects.create(
             user=self.user,
             merchant="Groceries",
             amount="25.50",
             date="2026-12-10",
-            category="Food",
+            category=food,
         )
         Expense.objects.create(
             user=self.user,
             merchant="Bus",
             amount="4.50",
             date="2026-12-11",
-            category="Travel",
+            category=travel,
         )
         Expense.objects.create(
             user=self.user,
             merchant="Previous month",
             amount="10.00",
             date="2026-11-20",
-            category="Food",
+            category=food,
         )
         now = datetime(2027, 1, 1, 9, 0, tzinfo=dt_timezone.utc)
         with patch("django.utils.timezone.now", return_value=now):

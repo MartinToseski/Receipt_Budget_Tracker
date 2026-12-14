@@ -75,8 +75,7 @@ def generate_due_expenses(today=None):
                         amount=recurring.amount,
                         currency=recurring.currency,
                         date=due_date,
-                        category=recurring.category,
-                        recurring=True,
+                        category_id=recurring.category_id,
                         source=Expense.Source.RECURRING,
                     )
 

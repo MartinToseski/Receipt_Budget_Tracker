@@ -2,11 +2,14 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 
+from .categorisation.serializers import ExpenseCategoryField
+from .categorisation.service import get_default_category
 from .models import RecurringExpense
 
 
 class RecurringExpenseSerializer(serializers.ModelSerializer):
     currency = serializers.RegexField(r"\A[A-Za-z]{3}\Z", required=False)
+    category = ExpenseCategoryField()
 
     class Meta:
         model = RecurringExpense
@@ -52,6 +55,8 @@ class RecurringExpenseSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
+        if "category" not in validated_data:
+            validated_data["category"] = get_default_category(validated_data["user"])
         validated_data["next_due_date"] = validated_data["start_date"]
         return super().create(validated_data)
 

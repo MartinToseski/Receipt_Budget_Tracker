@@ -437,7 +437,7 @@ class _ExpenseDetailsPageState extends State<ExpenseDetailsPage> {
                       const SizedBox(height: 14),
                       _buildItemsCard(items),
                     ],
-                    if (schedule != null || _expense?.recurring == true) ...[
+                    if (schedule != null || _expense?.source == 'recurring') ...[
                       const SizedBox(height: 14),
                       _buildRecurringCard(),
                     ],
@@ -841,10 +841,6 @@ class _ItemRow extends StatelessWidget {
                   ],
                 ),
               ),
-              if (item.category != null) ...[
-                CategoryPill(item.category!),
-                const SizedBox(width: 12),
-              ],
               Text(
                 item.totalPrice == null
                     ? '—'

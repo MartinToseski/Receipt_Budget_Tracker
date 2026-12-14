@@ -106,7 +106,6 @@ def _receipt_item(product_name, quantity, unit_price, total_price):
         "quantity": str(quantity),
         "unit_price": str(unit_price) if unit_price is not None else None,
         "total_price": str(total_price) if total_price is not None else None,
-        "category": "",
     }
 
 

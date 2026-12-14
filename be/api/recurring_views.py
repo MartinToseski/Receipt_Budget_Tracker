@@ -14,7 +14,7 @@ class RecurringExpenseViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return RecurringExpense.objects.filter(
             user=self.request.user
-        ).order_by("next_due_date", "name")
+        ).select_related("category").order_by("next_due_date", "name")
 
     def perform_create(self, serializer):
         schedule = serializer.save(user=self.request.user)

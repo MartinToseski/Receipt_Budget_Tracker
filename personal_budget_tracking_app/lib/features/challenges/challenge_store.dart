@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../categories/category_store.dart' show categoryStyles;
+
 enum RuleType { success, penalty }
 
 class ChallengeApiException implements Exception {
@@ -294,9 +296,21 @@ class Challenge {
         ? rawTrackedNames.map((e) => e.toString()).toList()
         : <String>[];
 
+    final title = (json['title'] ?? json['name'] ?? '').toString();
+    final topic = title.toLowerCase();
+    final iconKey = switch (topic) {
+      _ when topic.contains('grocery') || topic.contains('groceries') =>
+        'shopping_cart',
+      _ when topic.contains('coffee') => 'coffee',
+      _ when topic.contains('subscription') => 'music_note',
+      _ when topic.contains('transport') => 'directions_car',
+      _ => null,
+    };
+    final iconStyle = categoryStyles[iconKey];
+
     return Challenge(
       id: (json['id'] ?? '').toString(),
-      title: (json['title'] ?? json['name'] ?? '').toString(),
+      title: title,
       description: (json['description'] ?? '').toString(),
       status: (json['status'] ?? 'active').toString(),
       type: (json['type'] ?? json['challenge_type'] ?? 'Spending Limit').toString(),
@@ -322,6 +336,10 @@ class Challenge {
           ? json['starts_in_days'] as int
           : int.tryParse(json['starts_in_days']?.toString() ?? ''),
       participantsCount: parsedCount,
+      icon: iconStyle?.$1 ?? Icons.flag_outlined,
+      iconColor: iconStyle?.$2 ?? const Color(0xFF1565C0),
+      iconBgColor:
+          iconStyle?.$2.withValues(alpha: 0.14) ?? const Color(0xFFE3F2FD),
       rules: parsedRules,
       participants: parsedParticipants,
     );

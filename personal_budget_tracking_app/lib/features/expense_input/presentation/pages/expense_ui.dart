@@ -40,7 +40,6 @@ class ReceiptLineItem {
   final double quantity;
   final double? unitPrice;
   final double? totalPrice;
-  final String? category;
 
   // Retained for older demo and manually entered items.
   final String detail;
@@ -54,7 +53,6 @@ class ReceiptLineItem {
     this.unitPrice,
     double? totalPrice,
     double? amount,
-    this.category,
     this.detail = '',
     this.isSummary = false,
   }) : productName = productName ?? name ?? '',
@@ -66,7 +64,6 @@ class ReceiptLineItem {
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     totalPrice: item.totalPrice,
-    category: item.category.isEmpty ? null : item.category,
     detail: item.detail,
     isSummary: item.isSummary,
   );
@@ -77,7 +74,6 @@ class ReceiptLineItem {
     quantity: quantity,
     unitPrice: unitPrice,
     totalPrice: totalPrice,
-    category: category ?? '',
   );
 
   // Compatibility getters for pages that have not yet been migrated.

@@ -594,7 +594,6 @@ void main() {
         currency: 'USD',
         date: DateTime(2026, 12, 8),
         source: 'receipt',
-        recurring: true,
         items: const [
           ExpenseItemRecord(
             id: 7,
@@ -602,7 +601,6 @@ void main() {
             quantity: 1.25,
             unitPrice: 1.60,
             totalPrice: 2,
-            category: 'Groceries',
           ),
           ExpenseItemRecord(id: 8, productName: 'Bread', totalPrice: 1),
         ],

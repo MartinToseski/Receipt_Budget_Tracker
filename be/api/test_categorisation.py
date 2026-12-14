@@ -12,9 +12,10 @@ from rest_framework.test import APITestCase
 from .categorisation import llm_client
 from .categorisation.llm_client import LLMTimeout, LLMUnavailable
 from .categorisation.serializers import ICONS
-from .categorisation.service import STARTER_CATEGORIES
+from .categorisation.service import STARTER_CATEGORIES, get_default_category
 from .categorisation.views import CategoryController
-from .models import Category, Expense, ExpenseItem, RecurringExpense
+from .challenges.challenge_service import evaluate_expense_for_challenges
+from .models import Category, Challenge, ChallengeCategory, ChallengeParticipant, Expense, ExpenseItem, RecurringExpense
 from .recurring import generate_due_expenses
 
 
@@ -48,12 +49,14 @@ class CategoryApiTestCase(APITestCase):
         return Category.objects.create(user=user or self.user, name=name, icon=icon)
 
     def make_expense(self, amount, category="", user=None, date=None, merchant="Shop", items=()):
+        user = user or self.user
+        category_obj = Category.objects.filter(user=user, name__iexact=category).first()
         expense = Expense.objects.create(
-            user=user or self.user, merchant=merchant, amount=Decimal(amount),
-            date=date or this_month(), category=category,
+            user=user, merchant=merchant, amount=Decimal(amount),
+            date=date or this_month(), category=category_obj or get_default_category(user),
         )
         for name in items:
-            ExpenseItem.objects.create(expense=expense, product_name=name, total_price=Decimal("1.00"), category=category)
+            ExpenseItem.objects.create(expense=expense, product_name=name, total_price=Decimal("1.00"))
         return expense
 
 
@@ -92,19 +95,19 @@ class CreateCategoryTests(CategoryApiTestCase):
 
 
 class UpdateCategoryTests(CategoryApiTestCase):
-    def test_rename_updates_expenses_and_items(self):
+    def test_rename_preserves_expense_category_link(self):
         cat = self.make_category("Transport")
         expense = self.make_expense("5.00", "transport", items=["Ticket"])
         other_user = make_user("b@example.com")
+        self.make_category("Transport", user=other_user)
         foreign = self.make_expense("5.00", "Transport", user=other_user)
 
         r = self.client.patch(f"/api/categories/{cat.id}/", {"name": "Travel"}, format="json")
         self.assertEqual(r.status_code, 200, r.data)
         expense.refresh_from_db()
         foreign.refresh_from_db()
-        self.assertEqual(expense.category, "Travel")
-        self.assertEqual(expense.items.get().category, "Travel")
-        self.assertEqual(foreign.category, "Transport")
+        self.assertEqual((expense.category_id, expense.category.name), (cat.pk, "Travel"))
+        self.assertEqual(foreign.category.name, "Transport")
         self.assertEqual(r.data["expense_count"], 1)
 
     def test_rename_default_is_rejected(self):
@@ -128,12 +131,17 @@ class DeleteCategoryTests(CategoryApiTestCase):
         e1 = self.make_expense("1.00", "Food", items=["Bread"])
         self.make_expense("2.00", "food")
         self.make_expense("3.00", "")
+        schedule = RecurringExpense.objects.create(
+            user=self.user, category=cat, name="Food delivery", amount="5.00",
+            start_date=this_month(), next_due_date=this_month(), frequency="weekly",
+        )
         r = self.client.delete(f"/api/categories/{cat.id}/")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data, {"moved_expenses": 2, "default_category_id": self.default.id})
         e1.refresh_from_db()
-        self.assertEqual(e1.category, "")
-        self.assertEqual(e1.items.get().category, "")
+        self.assertEqual(e1.category, self.default)
+        schedule.refresh_from_db()
+        self.assertEqual(schedule.category, self.default)
         self.assertFalse(Category.objects.filter(id=cat.id).exists())
 
     def test_default_cannot_be_deleted(self):
@@ -150,7 +158,7 @@ class ListCategoryTests(CategoryApiTestCase):
         self.make_expense("40.00", "big")
         self.make_expense("50.50", "Big")
         self.make_expense("3.00", "")
-        self.make_expense("2.00", "Deleted long ago")
+        self.make_expense("2.00", "")
         r = self.client.get("/api/categories/summary/")
         self.assertEqual(r.status_code, 200)
         names = [c["name"] for c in r.data["categories"]]
@@ -216,7 +224,7 @@ class AssignCategoryTests(CategoryApiTestCase):
         self.assertTrue(r.data["changed"])
         self.assertEqual(r.data["category"]["expense_count"], 1)
         expense.refresh_from_db()
-        self.assertEqual(expense.category, "Food")
+        self.assertEqual(expense.category, cat)
 
     def test_same_category_is_not_written(self):
         cat = self.make_category("Food")
@@ -225,9 +233,9 @@ class AssignCategoryTests(CategoryApiTestCase):
         r = self.client.put(self.url(expense), {"category_id": cat.id}, format="json")
         self.assertFalse(r.data["changed"])
         expense.refresh_from_db()
-        self.assertEqual((expense.category, expense.updated_at), ("food", before))
+        self.assertEqual((expense.category, expense.updated_at), (cat, before))
 
-    def test_empty_text_is_already_default(self):
+    def test_default_category_is_already_assigned(self):
         expense = self.make_expense("4.00")
         r = self.client.put(self.url(expense), {"category_id": self.default.id}, format="json")
         self.assertFalse(r.data["changed"])
@@ -237,11 +245,44 @@ class AssignCategoryTests(CategoryApiTestCase):
         r = self.client.put(self.url(self.make_expense("4.00")), {"category_id": theirs.id}, format="json")
         self.assertEqual(r.status_code, 400)
 
+        expense = self.client.post("/api/expenses/", {
+            "merchant": "Shop", "amount": "4.00", "date": str(this_month()),
+            "category": theirs.name,
+        }, format="json")
+        self.assertEqual(expense.status_code, 400)
+        schedule = self.client.post("/api/recurring-expenses/", {
+            "name": "Subscription", "amount": "4.00", "start_date": str(timezone.localdate()),
+            "frequency": "monthly", "category": theirs.name,
+        }, format="json")
+        self.assertEqual(schedule.status_code, 400)
+
     def test_other_users_expense(self):
         other = make_user("b@example.com")
         cat = self.make_category("Food")
         r = self.client.put(self.url(self.make_expense("4.00", user=other)), {"category_id": cat.id}, format="json")
         self.assertEqual(r.status_code, 404)
+
+
+class ChallengeExpenseCategoryTests(CategoryApiTestCase):
+    def test_scoring_uses_the_whole_expense_and_the_owned_category(self):
+        food = self.make_category("Food")
+        another_user = make_user("b@example.com")
+        other_food = self.make_category("Food", user=another_user)
+        challenge = Challenge.objects.create(
+            organiser=another_user, title="Food budget", challenge_type=Challenge.ChallengeType.BUDGET_CAP,
+            start_date=this_month(), end_date=timezone.localdate(), max_budget=50,
+        )
+        participant = ChallengeParticipant.objects.create(challenge=challenge, user=self.user)
+        ChallengeCategory.objects.create(challenge=challenge, category=other_food)
+        expense = self.make_expense("12.00", "Food", items=["Milk", "Bread"])
+        evaluate_expense_for_challenges(expense.pk)
+        participant.refresh_from_db()
+        self.assertEqual(participant.current_spent, 0)
+
+        ChallengeCategory.objects.create(challenge=challenge, category=food)
+        evaluate_expense_for_challenges(expense.pk)
+        participant.refresh_from_db()
+        self.assertEqual(participant.current_spent, 12)
 
 
 class ScriptedLLM(llm_client.LLMClient):
@@ -272,7 +313,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
 
     def category(self):
         self.expense.refresh_from_db()
-        return self.expense.category
+        return self.expense.category.name
 
     def test_match_is_assigned(self):
         outcome, llm = self.run_with("  groceries ")
@@ -284,7 +325,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
     def test_answer_not_in_list(self):
         outcome, _ = self.run_with("Pets")
         self.assertEqual(outcome, "not_recognised")
-        self.assertEqual(self.category(), "")
+        self.assertEqual(self.category(), "Uncategorised")
 
     def test_null_answer(self):
         self.assertEqual(self.run_with(None)[0], "not_recognised")
@@ -293,7 +334,7 @@ class AutoCategorisationTests(CategoryApiTestCase):
         outcome, llm = self.run_with(LLMTimeout(), LLMTimeout())
         self.assertEqual(outcome, "timeout")
         self.assertEqual(len(llm.calls), 2)
-        self.assertEqual(self.category(), "")
+        self.assertEqual(self.category(), "Uncategorised")
 
     def test_timeout_then_answer(self):
         outcome, llm = self.run_with(LLMTimeout(), "Transport")
@@ -302,10 +343,12 @@ class AutoCategorisationTests(CategoryApiTestCase):
     def test_unavailable_is_not_retried(self):
         outcome, llm = self.run_with(LLMUnavailable())
         self.assertEqual((outcome, len(llm.calls)), ("unavailable", 1))
-        self.assertEqual(self.category(), "")
+        self.assertEqual(self.category(), "Uncategorised")
 
     def test_category_chosen_in_form_is_skipped(self):
-        Expense.objects.filter(pk=self.expense.pk).update(category="Transport")
+        Expense.objects.filter(pk=self.expense.pk).update(
+            category=Category.objects.get(user=self.user, name="Transport"),
+        )
         outcome, llm = self.run_with()
         self.assertEqual((outcome, llm.calls), ("skipped", []))
 
@@ -334,8 +377,8 @@ class AutoCategorisationTests(CategoryApiTestCase):
                 "items": [{"product_name": "Milk", "total_price": "2.00"}],
             }, format="json")
         self.assertEqual(r.status_code, 201, r.data)
-        self.assertEqual(r.data["category"], "")
-        self.assertEqual(Expense.objects.get(pk=r.data["id"]).category, "Groceries")
+        self.assertEqual(r.data["category"], "Uncategorised")
+        self.assertEqual(Expense.objects.get(pk=r.data["id"]).category.name, "Groceries")
 
     @override_settings(LLM_FAKE_ANSWER="Transport")
     def test_schedule_is_categorised_and_occurrence_inherits_category(self):
@@ -347,24 +390,24 @@ class AutoCategorisationTests(CategoryApiTestCase):
             }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
         schedule = RecurringExpense.objects.get(pk=response.data["id"])
-        self.assertEqual(schedule.category, "Transport")
+        self.assertEqual(schedule.category.name, "Transport")
         self.assertFalse(schedule.occurrences.exists())
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(generate_due_expenses(today), 1)
-        self.assertEqual(schedule.occurrences.get().expense.category, "Transport")
+        self.assertEqual(Expense.objects.get(source=Expense.Source.RECURRING).category_id, schedule.category_id)
 
     @override_settings(LLM_FAKE_ANSWER="Groceries")
-    def test_generated_expense_can_categorise_its_uncategorised_schedule(self):
+    def test_generated_expense_can_be_categorised_independently_of_schedule(self):
         today = timezone.localdate()
         schedule = RecurringExpense.objects.create(
-            user=self.user, name="Grocery subscription", amount=Decimal("10.00"),
+            user=self.user, category=self.default, name="Grocery subscription", amount=Decimal("10.00"),
             start_date=today, next_due_date=today, frequency="weekly",
         )
         with self.captureOnCommitCallbacks(execute=True):
             self.assertEqual(generate_due_expenses(today), 1)
         schedule.refresh_from_db()
-        self.assertEqual(schedule.occurrences.get().expense.category, "Groceries")
-        self.assertEqual(schedule.category, "Groceries")
+        self.assertEqual(Expense.objects.get(source=Expense.Source.RECURRING).category.name, "Groceries")
+        self.assertEqual(schedule.category, self.default)
 
     def test_crash_in_controller_does_not_break_the_save(self):
         with mock.patch.object(CategoryController, "auto_categorise", side_effect=RuntimeError("bug")), \
@@ -382,7 +425,9 @@ class AutoCategorisationTests(CategoryApiTestCase):
         self.assertEqual(self.category(), "Transport")
 
     def test_retry_endpoint_on_categorised_expense(self):
-        Expense.objects.filter(pk=self.expense.pk).update(category="Transport")
+        Expense.objects.filter(pk=self.expense.pk).update(
+            category=Category.objects.get(user=self.user, name="Transport"),
+        )
         r = self.client.post(f"/api/expenses/{self.expense.id}/categorisation/")
         self.assertEqual(r.status_code, 409)
 

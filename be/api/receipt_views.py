@@ -79,13 +79,6 @@ class ReceiptExpenseSerializer(ExpenseSerializer):
     receipt_amount_from_items = True
     items = ReceiptItemSerializer(many=True, required=False, max_length=200)
 
-    def validate(self, attrs):
-        if attrs.get("recurring") or "frequency" in attrs:
-            raise serializers.ValidationError(
-                {"recurring": "Receipt expenses cannot be recurring."}
-            )
-        return super().validate(attrs)
-
 @method_decorator(never_cache, name="dispatch")
 class ReceiptUploadView(APIView):
     permission_classes = [IsAuthenticated]
@@ -125,7 +118,7 @@ class ReceiptExpenseCreateView(APIView):
     parser_classes = [JSONParser]
 
     def post(self, request):
-        serializer = ReceiptExpenseSerializer(data=request.data)
+        serializer = ReceiptExpenseSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         serializer.save(user=request.user, source=Expense.Source.RECEIPT)
         return Response(serializer.data, status=status.HTTP_201_CREATED)

@@ -6,8 +6,6 @@ from django.contrib.auth.models import Group, User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Q
-from django.db.models.functions import Trim
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.authtoken.models import Token
@@ -16,7 +14,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .challenges.challenge_service import evaluate_expense_for_challenges
-from .categorisation.service import DEFAULT_CATEGORY_NAME
 from .emailing import (
     PASSWORD_RESET_RESEND_COOLDOWN,
     VERIFICATION_RESEND_COOLDOWN,
@@ -371,7 +368,7 @@ class ExpenseViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         queryset = Expense.objects.filter(
             user=self.request.user
-        ).prefetch_related("items")
+        ).select_related("category").prefetch_related("items")
 
         if self.action != "list":
             return queryset
@@ -383,14 +380,10 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         date_from = criteria.get("date_from")
         date_to = criteria.get("date_to")
 
-        if category or criteria.get("uncategorised"):
-            queryset = queryset.alias(category_name=Trim("category"))
-            if criteria.get("uncategorised"):
-                queryset = queryset.filter(
-                    Q(category_name="") | Q(category_name__iexact=DEFAULT_CATEGORY_NAME)
-                )
-            else:
-                queryset = queryset.filter(category_name__iexact=category)
+        if criteria.get("uncategorised"):
+            queryset = queryset.filter(category__isDefault=True)
+        elif category:
+            queryset = queryset.filter(category__name__iexact=category)
 
         if date_from:
             queryset = queryset.filter(date__gte=date_from)

@@ -8,15 +8,14 @@ from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 
+from .categorisation.serializers import ExpenseCategoryField
+from .categorisation.service import get_default_category
 from .emailing import is_email_verified, issue_verification_code
 from .models import (
     Expense,
     ExpenseItem,
     MonthlyReportEmailSchedule,
-    RecurringExpense,
-    RecurringExpenseOccurrence,
 )
-from .recurring import next_occurrence
 
 
 class RegistrationSerializer(serializers.Serializer):
@@ -159,7 +158,6 @@ class ExpenseItemSerializer(serializers.ModelSerializer):
             "quantity",
             "unit_price",
             "total_price",
-            "category",
             "detail",
             "is_summary",
         ]
@@ -169,9 +167,7 @@ class ExpenseItemSerializer(serializers.ModelSerializer):
 class ExpenseSerializer(serializers.ModelSerializer):
     items = ExpenseItemSerializer(many=True, required=False)
     currency = serializers.RegexField(r"\A[A-Za-z]{3}\Z", required=False)
-    frequency = serializers.ChoiceField(
-        choices=RecurringExpense.Frequency.choices, required=False, write_only=True
-    )
+    category = ExpenseCategoryField()
     receipt_amount_from_items = False
 
     class Meta:
@@ -183,8 +179,6 @@ class ExpenseSerializer(serializers.ModelSerializer):
             "currency",
             "date",
             "category",
-            "recurring",
-            "frequency",
             "source",
             "items",
             "created_at",
@@ -216,22 +210,12 @@ class ExpenseSerializer(serializers.ModelSerializer):
         return fields
 
     def validate(self, attrs):
-        if self.instance is not None:
-            if attrs.get("recurring", self.instance.recurring) != self.instance.recurring:
-                raise serializers.ValidationError(
-                    {"recurring": "Manage recurrence on the recurring expense schedule."}
-                )
-            return attrs
-
-        expense_date = attrs.get("date")
-        if attrs.get("recurring") and expense_date is not None:
-            frequency = attrs.get("frequency", RecurringExpense.Frequency.MONTHLY)
-            try:
-                next_occurrence(expense_date, frequency, expense_date)
-            except (OverflowError, ValueError):
-                raise serializers.ValidationError(
-                    {"date": "The next recurring expense date is out of range."}
-                )
+        if "frequency" in self.initial_data or serializers.BooleanField().to_internal_value(
+            self.initial_data.get("recurring", False)
+        ):
+            raise serializers.ValidationError(
+                {"recurring": "Manage recurrence on the recurring expense schedule."}
+            )
         return attrs
 
     def validate_items(self, items):
@@ -287,7 +271,8 @@ class ExpenseSerializer(serializers.ModelSerializer):
     @transaction.atomic
     def create(self, validated_data):
         items_data = validated_data.pop("items", [])
-        frequency = validated_data.pop("frequency", RecurringExpense.Frequency.MONTHLY)
+        if "category" not in validated_data:
+            validated_data["category"] = get_default_category(validated_data["user"])
         if validated_data.get("source") == Expense.Source.RECEIPT:
             validated_data["amount"] = self._receipt_amount(items_data, {})
         expense = Expense.objects.create(**validated_data)
@@ -297,30 +282,11 @@ class ExpenseSerializer(serializers.ModelSerializer):
             for item in items_data
         ])
 
-        if expense.recurring:
-            self._create_schedule(expense, frequency)
         return expense
-
-    def _create_schedule(self, expense, frequency):
-        schedule = RecurringExpense.objects.create(
-            user=expense.user,
-            name=expense.merchant,
-            amount=expense.amount,
-            currency=expense.currency,
-            category=expense.category,
-            start_date=expense.date,
-            frequency=frequency,
-            next_due_date=next_occurrence(expense.date, frequency, expense.date),
-        )
-        RecurringExpenseOccurrence.objects.create(
-            recurring_expense=schedule, due_date=expense.date
-        )
 
     @transaction.atomic
     def update(self, instance, validated_data):
         items_data = validated_data.pop("items", None)
-        validated_data.pop("frequency", None)
-        validated_data.pop("recurring", None)
         instance = Expense.objects.select_for_update().filter(pk=instance.pk).first()
         if instance is None:
             raise NotFound()

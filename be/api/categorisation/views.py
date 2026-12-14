@@ -67,10 +67,7 @@ class CategoryController(
 
     @transaction.atomic
     def perform_update(self, serializer):
-        old_name = serializer.instance.name
         category = serializer.save()
-        if category.name != old_name:
-            links.rename(category, old_name, category.name)
         today = timezone.localdate()
         _with_totals(category, today.year, today.month)
 
@@ -91,7 +88,7 @@ class CategoryController(
         serializer = AssignCategorySerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         category = serializer.validated_data["category_id"]
-        changed = links.category_of(expense).pk != category.pk
+        changed = expense.category_id != category.pk
         if changed:
             links.assign(expense, category)
         today = timezone.localdate()
@@ -103,7 +100,7 @@ class CategoryController(
 
     def retry_auto_categorisation(self, request, pk=None):
         expense = get_object_or_404(Expense, pk=pk, user=request.user)
-        if not links.category_of(expense).isDefault:
+        if not expense.category.isDefault:
             return Response({"detail": "This expense already has a category."}, status=status.HTTP_409_CONFLICT)
         CategoryController.start_auto_categorisation(expense.id)
         return Response({"detail": "Categorisation started."}, status=status.HTTP_202_ACCEPTED)
@@ -147,7 +144,7 @@ class CategoryController(
 
     @classmethod
     def auto_categorise(cls, expense_id, llm=None):
-        expense = Expense.objects.filter(pk=expense_id).select_related("user").first()
+        expense = Expense.objects.filter(pk=expense_id).select_related("user", "category").first()
         if expense is None:
             return None
         item_names = [item.product_name for item in expense.items.all() if not item.is_summary]
@@ -157,7 +154,7 @@ class CategoryController(
 
     @classmethod
     def auto_categorise_schedule(cls, schedule_id):
-        schedule = RecurringExpense.objects.filter(pk=schedule_id).select_related("user").first()
+        schedule = RecurringExpense.objects.filter(pk=schedule_id).select_related("user", "category").first()
         if schedule is None:
             return None
         return cls._categorise(
@@ -166,7 +163,7 @@ class CategoryController(
 
     @classmethod
     def _categorise(cls, record, merchant, item_names, assign, kind, llm=None):
-        if not links.category_of(record).isDefault:
+        if not record.category.isDefault:
             return cls._log_outcome("skipped", record.pk, 0, kind)
         categories = list(Category.objects.filter(user=record.user, isDefault=False))
         if not categories:

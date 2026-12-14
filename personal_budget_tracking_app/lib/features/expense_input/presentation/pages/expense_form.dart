@@ -546,7 +546,6 @@ class _ItemInputCardState extends State<_ItemInputCard> {
         unitPrice: price,
         totalPrice: lineTotal,
         detail: item?.detail ?? '',
-        category: widget.initialItem?.category,
         isSummary: widget.initialItem?.isSummary ?? false,
       ),
     );

@@ -1,11 +1,30 @@
 from rest_framework import serializers
 
 from ..models import Category
+from .service import get_default_category
 
 ICONS = [
     "restaurant", "shopping_cart", "directions_car", "home", "movie",
     "music_note", "coffee", "card_giftcard", "inbox",
 ]
+
+
+class ExpenseCategoryField(serializers.CharField):
+    def __init__(self):
+        super().__init__(max_length=100, allow_blank=True, required=False)
+
+    def run_validation(self, data=serializers.empty):
+        name = super().run_validation(data)
+        user = self.context["request"].user
+        if not name:
+            return get_default_category(user)
+        category = Category.objects.filter(user=user, name__iexact=name).first()
+        if category is None:
+            raise serializers.ValidationError("Choose one of your categories.")
+        return category
+
+    def to_representation(self, value):
+        return value.name
 
 
 class CategorySerializer(serializers.ModelSerializer):

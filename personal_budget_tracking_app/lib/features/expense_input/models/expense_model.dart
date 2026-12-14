@@ -5,7 +5,6 @@ class ExpenseRecord {
   final String currency;
   final DateTime date;
   final String category;
-  final bool recurring;
   final List<ExpenseItemRecord> items;
   final DateTime? createdAt;
   final DateTime? updatedAt;
@@ -18,7 +17,6 @@ class ExpenseRecord {
     this.currency = 'EUR',
     required this.date,
     this.category = '',
-    this.recurring = false,
     this.items = const [],
     this.createdAt,
     this.updatedAt,
@@ -33,7 +31,6 @@ class ExpenseRecord {
       currency: json['currency']?.toString() ?? 'EUR',
       date: DateTime.parse(json['date'].toString()),
       category: json['category']?.toString() ?? '',
-      recurring: json['recurring'] as bool? ?? false,
       source: json['source']?.toString() ?? 'manual',
       items: (json['items'] as List<dynamic>? ?? [])
           .whereType<Map<String, dynamic>>()
@@ -56,7 +53,6 @@ class ExpenseRecord {
       'currency': currency,
       'date': _formatDate(date),
       'category': category,
-      'recurring': recurring,
       'items': items.map((item) => item.toJson()).toList(),
       'source': source,
     };
@@ -93,7 +89,6 @@ class ExpenseItemRecord {
   final double quantity;
   final double? unitPrice;
   final double? totalPrice;
-  final String category;
 
   // Legacy information retained for older expense records.
   final String detail;
@@ -105,7 +100,6 @@ class ExpenseItemRecord {
     this.quantity = 1,
     this.unitPrice,
     this.totalPrice,
-    this.category = '',
     this.detail = '',
     this.isSummary = false,
   });
@@ -122,7 +116,6 @@ class ExpenseItemRecord {
       quantity: parse(json['quantity']) ?? 1,
       unitPrice: parse(json['unit_price']),
       totalPrice: parse(json['total_price'] ?? json['amount']),
-      category: json['category']?.toString() ?? '',
       detail: json['detail']?.toString() ?? '',
       isSummary: json['is_summary'] as bool? ?? false,
     );
@@ -135,7 +128,6 @@ class ExpenseItemRecord {
       'quantity': quantity.toString(),
       'unit_price': unitPrice?.toString(),
       'total_price': totalPrice?.toString(),
-      'category': category,
     };
   }
 

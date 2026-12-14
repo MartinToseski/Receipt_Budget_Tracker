@@ -2,8 +2,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db.models import Avg, Count, Max, Min, Sum, Value
-from django.db.models.functions import Coalesce, NullIf, Trim
+from django.db.models import Avg, Count, F, Max, Min, Sum
 from django.utils.dateparse import parse_date
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.permissions import IsAuthenticated
@@ -15,7 +14,7 @@ from .models import Expense, MonthlyReport, Visualisation
 
 def calculate_spending(user, date_from, date_to, previous_start, previous_end, categories=()):
     user_expenses = Expense.objects.filter(user=user).annotate(
-        category_name=Coalesce(NullIf(Trim("category"), Value("")), Value("Uncategorised")),
+        category_name=F("category__name"),
     )
     if categories:
         user_expenses = user_expenses.filter(category_name__in=categories)

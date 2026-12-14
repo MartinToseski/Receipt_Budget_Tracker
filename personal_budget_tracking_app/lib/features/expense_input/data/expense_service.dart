@@ -125,12 +125,10 @@ class ExpenseService {
 
   Future<ExpenseRecord> createExpense(ExpenseRecord expense) async {
     final path = expense.source == 'receipt' ? 'from-receipt/' : '';
-    final payload = expense.toJson();
-    if (path.isNotEmpty) payload.remove('recurring');
     final response = await http.post(
       _endpoint(path),
       headers: await _headers(),
-      body: jsonEncode(payload),
+      body: jsonEncode(expense.toJson()),
     );
 
     return ExpenseRecord.fromJson(Map<String, dynamic>.from(_decode(response)));
@@ -146,7 +144,7 @@ class ExpenseService {
     final response = await http.put(
       _endpoint('${expense.id}/'),
       headers: await _headers(),
-      body: jsonEncode(expense.toJson()..remove('recurring')),
+      body: jsonEncode(expense.toJson()),
     );
 
     return ExpenseRecord.fromJson(Map<String, dynamic>.from(_decode(response)));

@@ -3,7 +3,8 @@ from django.urls import reverse
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
-from .models import Expense
+from .categorisation.service import get_default_category
+from .models import Category, Expense
 
 
 class SpendingAnalysisTests(APITestCase):
@@ -15,12 +16,19 @@ class SpendingAnalysisTests(APITestCase):
         self.period = {"date_from": "2026-03-01", "date_to": "2026-03-03"}
 
     def expense(self, date, amount, category="", user=None):
+        user = user or self.user
+        if category:
+            category_obj, _ = Category.objects.get_or_create(
+                user=user, name=category.strip(), defaults={"icon": "shopping_cart"},
+            )
+        else:
+            category_obj = get_default_category(user)
         Expense.objects.create(
-            user=user or self.user,
+            user=user,
             merchant="Test merchant",
             date=date,
             amount=amount,
-            category=category,
+            category=category_obj,
         )
 
     def test_summary_groups_expenses_and_compares_adjacent_equal_period(self):

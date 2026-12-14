@@ -15,7 +15,8 @@ from openai import BadRequestError
 from PIL import Image
 from rest_framework.test import APITestCase
 
-from .models import Expense, ExpenseItem, RecurringExpense, RecurringExpenseOccurrence
+from .categorisation.service import get_default_category
+from .models import Category, Expense, ExpenseItem, RecurringExpense, RecurringExpenseOccurrence
 from .receipts.service import ReceiptProcessingError
 from .recurring import generate_due_expenses
 
@@ -226,36 +227,22 @@ class ExpenseReceiptTests(APITestCase):
             self.assertEqual(upload["status"], "failed")
             self.assertIn("JSONDecodeError, finish_reason=length", logs.output[0])
 
-    def test_manually_added_expense_can_be_scheduled(self):
-        response = self.client.post(
-            reverse("expense-list"),
-            {"merchant": "Hosting", "date": "2028-01-31", "amount": "12.00",
-             "recurring": True, "currency": "GBP",
-             "items": [{"product_name": "Hosting service", "total_price": "12.00"}]},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201, response.data)
-        schedule = RecurringExpense.objects.get(user=self.user)
-        self.assertEqual(schedule.next_due_date, date(2028, 2, 29))
-        self.assertEqual(generate_due_expenses(date(2028, 2, 29)), 1)
-        self.assertEqual(generate_due_expenses(date(2028, 2, 29)), 0)
-        generated = Expense.objects.get(source=Expense.Source.RECURRING)
-        self.assertEqual((generated.amount, generated.currency), (Decimal("12.00"), "GBP"))
-        detail = reverse("expense-detail", args=[response.data["id"]])
-        self.assertEqual(
-            self.client.patch(detail, {"recurring": False}, format="json").status_code,
-            400,
-        )
-        self.assertTrue(RecurringExpense.objects.filter(pk=schedule.pk).exists())
-        schedule_url = reverse("recurring-expense-detail", args=[schedule.pk])
-        self.assertEqual(self.client.delete(schedule_url).status_code, 204)
-        self.assertFalse(RecurringExpense.objects.filter(pk=schedule.pk).exists())
-        self.assertTrue(Expense.objects.filter(pk=generated.pk).exists())
+    def test_recorded_expense_cannot_create_a_recurring_schedule(self):
+        url = reverse("expense-list")
+        payload = {"merchant": "Hosting", "date": "2028-01-31", "amount": "12.00"}
+        rejected = self.client.post(url, {**payload, "recurring": True}, format="json")
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        self.assertFalse(Expense.objects.exists())
+
+        expense = self.client.post(url, payload, format="json")
+        self.assertEqual(expense.status_code, 201, expense.data)
+        self.assertNotIn("recurring", expense.data)
+        self.assertFalse(RecurringExpense.objects.exists())
 
     def test_deleting_a_generated_expense_keeps_its_due_date_processed(self):
         due_date = date(2028, 2, 29)
         schedule = RecurringExpense.objects.create(
-            user=self.user, name="Hosting", amount=Decimal("12.00"),
+            user=self.user, category=get_default_category(self.user), name="Hosting", amount=Decimal("12.00"),
             start_date=due_date, next_due_date=due_date,
             frequency=RecurringExpense.Frequency.MONTHLY,
         )
@@ -312,21 +299,23 @@ class ExpenseReceiptTests(APITestCase):
         self.assertEqual(self.client.delete(detail).status_code, 204)
 
     def test_expense_list_retrieves_owned_matching_records(self):
+        groceries = Category.objects.get(user=self.user, name="Groceries")
+        other_groceries = Category.objects.get(user=self.other_user, name="Groceries")
         november = Expense.objects.create(
             user=self.user, merchant="November", amount="1.00",
-            date=date(2026, 11, 30), category="Groceries",
+            date=date(2026, 11, 30), category=groceries,
         )
         december = Expense.objects.create(
             user=self.user, merchant="December", amount="2.00",
-            date=date(2026, 12, 1), category="Groceries",
+            date=date(2026, 12, 1), category=groceries,
         )
         uncategorised = Expense.objects.create(
             user=self.user, merchant="Other", amount="3.00",
-            date=date(2026, 12, 2), category="Uncategorised",
+            date=date(2026, 12, 2), category=get_default_category(self.user),
         )
         Expense.objects.create(
             user=self.other_user, merchant="Private", amount="4.00",
-            date=date(2026, 12, 1), category="Groceries",
+            date=date(2026, 12, 1), category=other_groceries,
         )
         url = reverse("expense-list")
         self.assertEqual(
