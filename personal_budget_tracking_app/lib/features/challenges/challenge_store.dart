@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 
 enum RuleType { success, penalty }
 
+class ChallengeApiException implements Exception {
+  ChallengeApiException(this.message, [this.fieldErrors = const <String, String>{}]);
+
+  final String message;
+  final Map<String, String> fieldErrors;
+
+  @override
+  String toString() => message;
+}
+
 class ChallengeRule {
   ChallengeRule({
     required this.title,
@@ -94,11 +104,11 @@ class Participant {
             json['score'] ??
             json['current_score'] ??
             json['calculated_score'];
-        final points = rawPoints is int
-            ? rawPoints
-            : rawPoints is num
-                ? rawPoints.round()
-                : (double.tryParse(rawPoints?.toString() ?? '')?.round() ?? 0);
+    final points = rawPoints is int
+        ? rawPoints
+        : rawPoints is num
+            ? rawPoints.round()
+            : (double.tryParse(rawPoints?.toString() ?? '')?.round() ?? 0);
 
     final rawBreaks = json['strike_count'] ?? json['breaks_count'] ?? json['strikes'] ?? 0;
     final breaks = rawBreaks is int
@@ -321,6 +331,8 @@ class Challenge {
 class ChallengeStore {
   ChallengeStore._();
 
+  static const String _genericError = 'Something went wrong. Please try again.';
+
   static final List<Challenge> challenges = <Challenge>[];
 
   static Challenge? getById(String id) {
@@ -367,20 +379,28 @@ class ChallengeStore {
         p.trackedCategories = List<String>.from(trackedCategoryNames);
       }
     }
-if (status >= 200 && status < 300) return data;
+  }
+
+  static dynamic handleResponse(
+    int status,
+    dynamic data, {
+    String genericError = _genericError,
+  }) {
+    if (status >= 200 && status < 300) return data;
     if (status == 401) throw ChallengeApiException('Your session has expired. Please log in again.');
     if (status == 403) throw ChallengeApiException('You are not authorized to perform this action.');
     if (status == 404) throw ChallengeApiException('This item no longer exists. Refresh and try again.');
 
-final fieldErrors = <String, String>{};
+    final fieldErrors = <String, String>{};
     if (data is Map) {
       for (final entry in data.entries) {
         final value = entry.value;
         fieldErrors['${entry.key}'] = value is List ? value.join(' ') : '$value';
       }
     }
-    final message = fieldErrors['detail'] ?? (fieldErrors.isEmpty ? _genericError : fieldErrors.values.join('\n'));
+    final message = fieldErrors['detail'] ?? (fieldErrors.isEmpty ? genericError : fieldErrors.values.join('\n'));
     throw ChallengeApiException(message, fieldErrors);
+  }
 
   static void withdrawChallenge(String id) {
     final challenge = getById(id);

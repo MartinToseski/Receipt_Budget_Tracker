@@ -15,7 +15,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .categorisation.challenge_service import evaluate_expense_for_challenges
+from .challenges.challenge_service import evaluate_expense_for_challenges
 from .categorisation.service import DEFAULT_CATEGORY_NAME
 from .emailing import (
     PASSWORD_RESET_RESEND_COOLDOWN,

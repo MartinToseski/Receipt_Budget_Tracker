@@ -123,7 +123,7 @@ class _ParticipantsPageState extends State<ParticipantsPage> {
     });
   }
 
-void _removeSelected() {
+  void _removeSelected() {
     if (challenge?.isOrganiser != true ||
         selectedParticipantIds.isEmpty ||
         _isRemoving) {
@@ -194,8 +194,7 @@ void _removeSelected() {
                     challenge = refreshedChallenge;
                   } else if (challenge != null) {
                     challenge!.participants
-                      ..removeWhere((p) => removedIds.contains(p.id))
-                      ..length;
+                        .removeWhere((p) => removedIds.contains(p.id));
                     challenge!.participantsCount = _participants.length;
                   }
                 });
@@ -269,7 +268,7 @@ void _removeSelected() {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-const Text(
+                        const Text(
                           'Participants',
                           style: TextStyle(
                             color: dark,
@@ -389,7 +388,7 @@ const Text(
               ),
             ),
 
-// Participant List
+            // Participant List
             Expanded(
               child: RefreshIndicator(
                 color: green,
@@ -467,7 +466,7 @@ const Text(
               ),
             ),
 
-// Sticky Bottom Action Bar (Organiser only)
+            // Sticky Bottom Action Bar (Organiser only)
             if (isOrganiser)
               Container(
                 padding: const EdgeInsets.all(20),
@@ -489,46 +488,20 @@ const Text(
                         borderRadius: BorderRadius.circular(24),
                       ),
                     ),
-],
-                ),
-              ),
-                  ),
-const SizedBox(width: 12),
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: FilledButton.icon(
-                          onPressed: (selectedParticipantIds.isEmpty || _isRemoving)
-                              ? null
-                              : _removeSelected,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: danger,
-                            disabledBackgroundColor: danger.withValues(alpha: 0.4),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                          ),
-                          icon: _isRemoving
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.delete_outline, color: Colors.white, size: 20),
-                          label: Text(
-                            _isRemoving
-                                ? 'Removing...'
-                                : selectedParticipantIds.isEmpty
-                                    ? 'Remove'
-                                    : 'Remove ${selectedParticipantIds.length}',
-                            style: const TextStyle(
+                    icon: _isRemoving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.delete_outline, color: Colors.white, size: 20),
+                        : const Icon(
+                            Icons.delete_outline,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                     label: Text(
                       _isRemoving
                           ? 'Removing...'
@@ -607,7 +580,7 @@ const SizedBox(width: 12),
                       fontSize: 15,
                     ),
                   ),
-const SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
                     p.joinedDate.isNotEmpty
                         ? '${p.points} pts · joined ${p.joinedDate}'

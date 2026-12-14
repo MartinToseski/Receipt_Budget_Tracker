@@ -9,7 +9,8 @@ router.register("categories", CategoryController, basename="category")
 router.register("challenges", ChallengeViewSet, basename="challenge")
 
 urlpatterns = [
-    path("categories/summary/", ExpenseCategoryController.as_view(), name="category-summary"),
+    # Before router.urls, or the router reads "summary" as a category id.
+    path("categories/summary/", ExpenseCategoryController.as_view(), name="category-summary"),  # UC6
     path(
         "expenses/<int:pk>/category/",
         CategoryController.as_view({"put": "assign_to_expense"}, http_method_names=["put", "options"]),

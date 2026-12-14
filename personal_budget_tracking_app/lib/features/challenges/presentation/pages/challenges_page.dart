@@ -93,18 +93,18 @@ class _ChallengesPageState extends State<ChallengesPage> {
   }
 
   String _computedStatus(Challenge c) {
-      final today = _dateOnly(DateTime.now());
-      final start = _parseDate(c.startDate);
-      final end = _parseDate(c.endDate);
+    final today = _dateOnly(DateTime.now());
+    final start = _parseDate(c.startDate);
+    final end = _parseDate(c.endDate);
 
-      if (start != null && today.isBefore(start)) {
-        return 'Upcoming';
-      }
-      if (end != null && today.isAfter(end)) {
-        return 'Finished';
-      }
-      return 'Active';
+    if (start != null && today.isBefore(start)) {
+      return 'Upcoming';
     }
+    if (end != null && today.isAfter(end)) {
+      return 'Finished';
+    }
+    return 'Active';
+  }
 
   String _normalizedTypeKey(String? rawType) {
     final normalized = (rawType ?? '')
@@ -332,7 +332,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
             ),
             const SizedBox(height: 16),
 
-// List of Challenges
+            // List of Challenges
             Expanded(
               child: RefreshIndicator(
                 color: green,
@@ -440,10 +440,10 @@ class _ChallengesPageState extends State<ChallengesPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? green : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: isSelected ? null : Border.all(color: border),
-        ),
+                  color: isSelected ? green : Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: isSelected ? null : Border.all(color: border),
+                ),
         child: Text(
           label,
           style: TextStyle(
@@ -662,7 +662,8 @@ class _ChallengesPageState extends State<ChallengesPage> {
       ),
     );
   }
-Widget _buildBottomNavigation() {
+
+  Widget _buildBottomNavigation() {
     return Container(
       height: 76,
       decoration: const BoxDecoration(
@@ -686,14 +687,14 @@ Widget _buildBottomNavigation() {
           InkWell(
             onTap: () => Navigator.pushReplacement(
               context,
-              MaterialPageRoute(builder: (_) => const CategoriesPage()),
+              MaterialPageRoute(builder: (_) => CategoryIndex()),
             ),
             child: _navItem(Icons.sell_outlined, 'Categories'),
           ),
           GestureDetector(
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const ScanReceiptPage()),
+              MaterialPageRoute(builder: (_) => ScanReceiptPage()),
             ),
             child: Container(
               width: 52,
@@ -719,7 +720,7 @@ Widget _buildBottomNavigation() {
           InkWell(
             onTap: () => Navigator.pushReplacement(
               context,
-              MaterialPageRoute(builder: (_) => const InsightsPage()),
+              MaterialPageRoute(builder: (_) => InsightsPage()),
             ),
             child: _navItem(Icons.bar_chart_outlined, 'Insights'),
           ),

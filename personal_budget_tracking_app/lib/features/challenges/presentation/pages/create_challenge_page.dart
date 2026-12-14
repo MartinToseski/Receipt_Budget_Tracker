@@ -376,18 +376,14 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
           fontWeight: FontWeight.w500,
         ),
         decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(color: muted, fontSize: 14),
-          border: InputBorder.none,
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: const TextStyle(color: muted, fontSize: 14),
-          border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 14,
-          ),
-        ),
+                    hintText: hint,
+                    hintStyle: const TextStyle(color: muted, fontSize: 14),
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                  ),
       ),
     );
   }

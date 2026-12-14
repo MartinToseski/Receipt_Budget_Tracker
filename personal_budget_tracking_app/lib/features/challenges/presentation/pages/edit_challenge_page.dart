@@ -361,7 +361,7 @@ class _EditChallengePageState extends State<EditChallengePage> {
               ),
             ),
 
-// Save Button
+            // Save Button
             Padding(
               padding: const EdgeInsets.all(20),
               child: _isSaving
@@ -369,9 +369,26 @@ class _EditChallengePageState extends State<EditChallengePage> {
                       height: 52,
                       child: Center(child: CircularProgressIndicator(color: green)),
                     )
-                  : AppButton(
-                      label: 'Save changes',
-                      onPressed: _saveChanges,
+                  : SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: FilledButton(
+                        onPressed: _saveChanges,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: green,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26),
+                          ),
+                        ),
+                        child: const Text(
+                          'Save changes',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
                     ),
             ),
           ],

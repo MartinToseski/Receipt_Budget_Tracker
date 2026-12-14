@@ -25,9 +25,9 @@ class LoginPage extends StatefulWidget {
   }
 
   static bool get isOrganiser {
-      final value = currentUser?['is_organiser'];
-      return value == true;
-    }
+    final value = currentUser?['is_organiser'];
+    return value == true;
+  }
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -59,14 +59,15 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _isLoading = true);
 
     try {
-      await _authService.login(
+      final result = await _authService.login(
         email: _emailController.text,
         password: _passwordController.text,
       );
 
       if (!mounted) return;
 
-      final user = Map<String, dynamic>.from(result['user']);
+      final rawUser = result['user'] ?? result;
+      final user = Map<String, dynamic>.from(rawUser as Map);
       LoginPage.currentUser = user;
       Navigator.pushAndRemoveUntil(
         context,
