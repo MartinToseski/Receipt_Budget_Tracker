@@ -3,6 +3,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -64,6 +65,7 @@ class PasswordResetTests(TestCase):
         self.assertEqual(existing.status_code, unknown.status_code)
         self.assertEqual(existing.data, unknown.data)
         self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].from_email, settings.DEFAULT_FROM_EMAIL)
         self.assertEqual(mail.outbox[0].to, [self.user.email])
 
         code = re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1)

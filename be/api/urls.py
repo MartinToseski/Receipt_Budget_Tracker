@@ -9,7 +9,6 @@ from .views import (
     LogoutView,
     CurrentUserView,
     ResendVerificationView,
-    ReportEmailScheduleView,
     VerifyEmailView,
     ExpenseViewSet,
 )
@@ -55,12 +54,6 @@ urlpatterns = [
     path("reset-password/", ResetPasswordView.as_view(), name="reset-password"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("me/", CurrentUserView.as_view(), name="current-user"),
-    path(
-        "report-email-schedule/",
-        ReportEmailScheduleView.as_view(),
-        name="report-email-schedule",
-    ),
-
     path("", include("api.categorisation.urls")),
 
     path(

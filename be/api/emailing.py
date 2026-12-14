@@ -136,26 +136,36 @@ def verify_code(user, code):
     return True, "Email verified successfully."
 
 
-def previous_month(year, month):
-    return (year - 1, 12) if month == 1 else (year, month - 1)
-
-
 def _report_analysis(user, report):
-    from .insights import calculate_spending
+    from .insights import calculate_report_range
 
-    first = date(report.year, report.month, 1)
-    last = first.replace(day=monthrange(report.year, report.month)[1])
-    previous_end = first - timedelta(days=1)
-    return first, calculate_spending(
-        user,
-        first,
-        last,
-        previous_end.replace(day=1),
-        previous_end,
+    first = getattr(report, "date_from", None)
+    last = getattr(report, "date_to", None)
+    if first is None:
+        first = date(report.year, report.month, 1)
+    if last is None:
+        last = first.replace(day=monthrange(first.year, first.month)[1])
+    return first, last, calculate_report_range(user, first, last)
+
+
+def _date_range_label(first, last):
+    if first == last:
+        return f"{first.day} {first.strftime('%B %Y')}"
+    if first.year == last.year and first.month == last.month:
+        return f"{first.strftime('%B')} {first.day}–{last.day}, {first.year}"
+    return (
+        f"{first.day} {first.strftime('%B %Y')} – "
+        f"{last.day} {last.strftime('%B %Y')}"
     )
 
 
-def _report_context(user, report, first, analysis):
+def _report_title_label(first, last):
+    if first.year == last.year and first.month == last.month:
+        return f"{first.strftime('%B %Y')} ({first.day}–{last.day})"
+    return _date_range_label(first, last)
+
+
+def _report_context(user, report, first, last, analysis):
     total = Decimal(analysis["total_spending"])
     category_rows = []
     for row in analysis["category_totals"]:
@@ -191,7 +201,8 @@ def _report_context(user, report, first, analysis):
 
     return {
         "user_name": user.username or "there",
-        "period_label": first.strftime("%B %Y"),
+        "report_title": _report_title_label(first, last),
+        "period_label": _date_range_label(first, last),
         "analysis": analysis,
         "category_rows": category_rows,
         "trend_label": trend_label,
@@ -202,7 +213,7 @@ def _report_context(user, report, first, analysis):
     }
 
 
-def _report_email_body_from_analysis(user, first, analysis):
+def _report_email_body_from_analysis(user, first, last, analysis):
     categories = "\n".join(
         f"- {row['category']}: {row['total']}"
         for row in analysis["category_totals"]
@@ -216,7 +227,7 @@ def _report_email_body_from_analysis(user, first, analysis):
 
     return (
         f"Hello {user.username or 'there'},\n\n"
-        f"Your Budget Tracker report for {first.strftime('%B %Y')}\n\n"
+        f"Your Budget Tracker report for {_date_range_label(first, last)}\n\n"
         f"Total spending: {analysis['total_spending']}\n"
         f"Expense count: {analysis['expense_count']}\n"
         f"Average expense: {analysis['average_spending']}\n"
@@ -230,40 +241,35 @@ def _report_email_body_from_analysis(user, first, analysis):
 
 
 def report_email_body(user, report):
-    first, analysis = _report_analysis(user, report)
-    return _report_email_body_from_analysis(user, first, analysis)
+    first, last, analysis = _report_analysis(user, report)
+    return _report_email_body_from_analysis(user, first, last, analysis)
 
 
-def report_email_html(user, report, first=None, analysis=None):
-    if first is None or analysis is None:
-        first, analysis = _report_analysis(user, report)
+def report_email_html(user, report, first=None, last=None, analysis=None):
+    if first is None or last is None or analysis is None:
+        first, last, analysis = _report_analysis(user, report)
     return render_to_string(
         "api/emails/monthly_report.html",
-        _report_context(user, report, first, analysis),
+        _report_context(user, report, first, last, analysis),
     )
 
 
 def send_monthly_report_email(user, report):
-    first, analysis = _report_analysis(user, report)
+    first, last, analysis = _report_analysis(user, report)
     message = EmailMultiAlternatives(
-        f"Your Budget Tracker report for {report.month:02d}/{report.year}",
-        _report_email_body_from_analysis(user, first, analysis),
+        f"Budget Report — {_report_title_label(first, last)}",
+        _report_email_body_from_analysis(user, first, last, analysis),
         settings.DEFAULT_FROM_EMAIL,
         [user.email],
     )
     message.attach_alternative(
-        report_email_html(user, report, first=first, analysis=analysis),
+        report_email_html(
+            user,
+            report,
+            first=first,
+            last=last,
+            analysis=analysis,
+        ),
         "text/html",
     )
     message.send(fail_silently=False)
-
-
-def due_schedule_for_now(schedule, local_now):
-    last_day = monthrange(local_now.year, local_now.month)[1]
-    scheduled_day = min(schedule.day_of_month, last_day)
-    return (
-        schedule.enabled
-        and local_now.day == scheduled_day
-        and (local_now.hour, local_now.minute)
-        >= (schedule.send_time.hour, schedule.send_time.minute)
-    )

@@ -1,15 +1,22 @@
+import logging
 from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db.models import Avg, Count, F, Max, Min, Sum
 from django.utils.dateparse import parse_date
+from django.utils import timezone
 from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .emailing import is_email_verified, send_monthly_report_email
 from .models import Expense, MonthlyReport, Visualisation
+
+
+logger = logging.getLogger(__name__)
 
 
 def calculate_spending(user, date_from, date_to, previous_start, previous_end, categories=()):
@@ -121,6 +128,27 @@ def calculate_spending(user, date_from, date_to, previous_start, previous_end, c
     }
 
 
+def calculate_report_range(user, date_from, date_to):
+    """Calculate a report range and a comparable preceding period."""
+    period_days = (date_to - date_from).days + 1
+    previous_end = date_from - timedelta(days=1)
+    if (
+        date_from.day == 1
+        and date_from.month == date_to.month
+        and date_to.day == monthrange(date_to.year, date_to.month)[1]
+    ):
+        previous_start = previous_end.replace(day=1)
+    else:
+        previous_start = date_from - timedelta(days=period_days)
+    return calculate_spending(
+        user,
+        date_from,
+        date_to,
+        previous_start,
+        previous_end,
+    )
+
+
 class SpendingAnalysisView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -215,22 +243,69 @@ class VisualisationViewSet(viewsets.ModelViewSet):
 
 
 class MonthlyReportSerializer(serializers.ModelSerializer):
-    month = serializers.IntegerField(min_value=1, max_value=12)
-    year = serializers.IntegerField(min_value=2, max_value=9999)
+    month = serializers.IntegerField(
+        min_value=1,
+        max_value=12,
+        required=False,
+    )
+    year = serializers.IntegerField(
+        min_value=1,
+        max_value=9999,
+        required=False,
+    )
+    date_from = serializers.DateField(required=False)
+    date_to = serializers.DateField(required=False)
 
     class Meta:
         model = MonthlyReport
-        fields = ("id", "month", "year", "generated_at")
+        fields = (
+            "id",
+            "date_from",
+            "date_to",
+            "month",
+            "year",
+            "generated_at",
+        )
         read_only_fields = ("id", "generated_at")
+
+    def validate(self, attrs):
+        now = timezone.localdate()
+        date_from = attrs.get("date_from")
+        date_to = attrs.get("date_to")
+        if date_from is None and date_to is None:
+            if "year" not in attrs or "month" not in attrs:
+                raise serializers.ValidationError(
+                    "date_from and date_to are required."
+                )
+            date_from = date(attrs["year"], attrs["month"], 1)
+            date_to = date_from.replace(
+                day=monthrange(date_from.year, date_from.month)[1],
+            )
+        elif date_from is None or date_to is None:
+            raise serializers.ValidationError(
+                "date_from and date_to must be provided together."
+            )
+        if date_from > date_to:
+            raise serializers.ValidationError(
+                {"date_to": "date_to cannot be before date_from."}
+            )
+        if date_to > now:
+            raise serializers.ValidationError(
+                {"date_to": "Future dates cannot be included in a report."}
+            )
+        attrs.update({
+            "date_from": date_from,
+            "date_to": date_to,
+            "month": date_from.month,
+            "year": date_from.year,
+        })
+        return attrs
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        start = date(instance.year, instance.month, 1)
-        end = start.replace(day=monthrange(instance.year, instance.month)[1])
-        previous_end = start - timedelta(days=1)
-        analysis = calculate_spending(
-            instance.user, start, end, previous_end.replace(day=1), previous_end,
-        )
+        start = instance.date_from
+        end = instance.date_to
+        analysis = calculate_report_range(instance.user, start, end)
         return {**data, **analysis}
 
 
@@ -251,11 +326,37 @@ class MonthlyReportViewSet(
     def create(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        date_from = serializer.validated_data["date_from"]
+        date_to = serializer.validated_data["date_to"]
         report, created = MonthlyReport.objects.get_or_create(
-            user=request.user, **serializer.validated_data,
+            user=request.user,
+            date_from=date_from,
+            date_to=date_to,
+            defaults={
+                "month": date_from.month,
+                "year": date_from.year,
+            },
         )
         # Keep the original history entry and always calculate from current expenses.
         return Response(
             self.get_serializer(report).data,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+    @action(detail=True, methods=["post"], url_path="send-email")
+    def send_email(self, request, pk=None):
+        report = self.get_object()
+        if not is_email_verified(request.user):
+            return Response(
+                {"detail": "Verify your email before sending reports."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            send_monthly_report_email(request.user, report)
+        except Exception:
+            logger.exception("Unable to send report email for report %s", report.pk)
+            return Response(
+                {"detail": "Unable to send the report email. Please try again later."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"message": "Report email sent."}, status=status.HTTP_200_OK)

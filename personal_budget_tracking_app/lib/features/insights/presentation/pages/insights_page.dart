@@ -33,6 +33,12 @@ class InsightsPage extends StatefulWidget {
 class _InsightsPageState extends State<InsightsPage> {
   int tab = 0;
   DateTime endDate = DateUtils.dateOnly(DateTime.now());
+  DateTime reportStartDate = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+    1,
+  );
+  DateTime reportEndDate = DateUtils.dateOnly(DateTime.now());
   DateTime get monthStart => DateTime(endDate.year, endDate.month);
   String? category;
   Future<List<Visualisation>>? savedCharts;
@@ -40,6 +46,8 @@ class _InsightsPageState extends State<InsightsPage> {
   final deletingReports = <int>{};
   final deletedReportIds = <int>{};
   final reportDeleteErrors = <int, String>{};
+  final sendingReports = <int>{};
+  final reportSendErrors = <int, String>{};
   final deletingCharts = <int>{};
   bool generating = false;
   String? generationError;
@@ -113,11 +121,12 @@ class _InsightsPageState extends State<InsightsPage> {
       ),
       backgroundColor: Colors.transparent,
       actions: [
-        IconButton(
-          tooltip: 'Select analysis end date',
-          icon: const Icon(Icons.calendar_today_outlined),
-          onPressed: selectEndDate,
-        ),
+        if (tab != 2)
+          IconButton(
+            tooltip: 'Select analysis end date',
+            icon: const Icon(Icons.calendar_today_outlined),
+            onPressed: selectEndDate,
+          ),
         const Padding(
           padding: EdgeInsets.only(right: 16),
           child: UserProfileAvatar(),
@@ -279,8 +288,98 @@ class _InsightsPageState extends State<InsightsPage> {
     if (!mounted || date == null) return;
     setState(() {
       endDate = date;
+      reportStartDate = DateTime(date.year, date.month, 1);
+      reportEndDate = date;
       generationError = null;
     });
+  }
+
+  Future<void> selectReportStartDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: reportStartDate,
+      firstDate: DateTime(2000),
+      lastDate: DateUtils.dateOnly(DateTime.now()),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      reportStartDate = selected;
+      generationError = reportStartDate.isAfter(reportEndDate)
+          ? 'Start date cannot be after end date.'
+          : null;
+    });
+  }
+
+  Future<void> selectReportEndDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: reportEndDate,
+      firstDate: DateTime(2000),
+      lastDate: DateUtils.dateOnly(DateTime.now()),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      reportEndDate = selected;
+      generationError = reportStartDate.isAfter(reportEndDate)
+          ? 'Start date cannot be after end date.'
+          : null;
+    });
+  }
+
+  Future<void> generateReport() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    if (reportStartDate.isAfter(reportEndDate)) {
+      setState(() => generationError = 'Start date cannot be after end date.');
+      return;
+    }
+    if (reportEndDate.isAfter(today) || reportStartDate.isAfter(today)) {
+      setState(
+        () => generationError = 'Future dates cannot be included in a report.',
+      );
+      return;
+    }
+    setState(() {
+      generating = true;
+      generationError = null;
+    });
+    try {
+      await _service.generateReport(reportStartDate, reportEndDate);
+      if (mounted) setState(() => reportHistory = null);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          generationError = _errorText(error, 'Unable to generate report.');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => generating = false);
+    }
+  }
+
+  Future<void> sendReport(MonthlyReport report) async {
+    if (sendingReports.contains(report.id)) return;
+    setState(() {
+      sendingReports.add(report.id);
+      reportSendErrors.remove(report.id);
+    });
+    try {
+      await _service.sendReportEmail(report.id);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Report email sent.')));
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          reportSendErrors[report.id] = _errorText(
+            error,
+            'Unable to send report email.',
+          );
+        });
+      }
+    } finally {
+      if (mounted) setState(() => sendingReports.remove(report.id));
+    }
   }
 
   Widget analysis() => Column(
@@ -330,40 +429,14 @@ class _InsightsPageState extends State<InsightsPage> {
     ],
   );
 
-  Future<void> generateReport() async {
-    final period = monthStart;
-    setState(() {
-      generating = true;
-      generationError = null;
-    });
-    try {
-      await _service.generateReport(period);
-      if (mounted) {
-        setState(() {
-          reportHistory = null;
-        });
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(
-          () =>
-              generationError = _errorText(error, 'Unable to generate report.'),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => generating = false);
-    }
-  }
-
   Future<void> confirmReportDeletion(MonthlyReport report) async {
-    final month = MaterialLocalizations.of(context)
-        .formatMonthYear(report.month);
+    final range = _reportRangeLabel(context, report);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Delete this report?'),
         content: Text(
-          'This will remove the saved $month report. Your expenses will not be affected.',
+          'This will remove the saved $range report. Your expenses will not be affected.',
         ),
         actions: [
           TextButton(
@@ -409,13 +482,35 @@ class _InsightsPageState extends State<InsightsPage> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextButton.icon(
-            onPressed: generating ? null : selectEndDate,
-            icon: const Icon(Icons.calendar_today_outlined),
-            label: Text(
-              MaterialLocalizations.of(context).formatMonthYear(endDate),
-            ),
+          const Text(
+            'Report period',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
+          Row(
+            children: [
+              Expanded(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('From'),
+                  subtitle: Text(_date(reportStartDate)),
+                  onTap: generating ? null : selectReportStartDate,
+                ),
+              ),
+              Expanded(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('To'),
+                  subtitle: Text(_date(reportEndDate)),
+                  onTap: generating ? null : selectReportEndDate,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            'Report period: ${_date(reportStartDate)} – ${_date(reportEndDate)}',
+            style: const TextStyle(color: _muted, fontSize: 12),
+          ),
+          const SizedBox(height: 12),
           FilledButton(
             onPressed: generating ? null : generateReport,
             child: const Text('Generate report'),
@@ -445,21 +540,20 @@ class _InsightsPageState extends State<InsightsPage> {
               );
       },
     ),
-    const SizedBox(height: 16),
-    const _MonthlyReportEmailSettings(),
+    const SizedBox(height: 80),
   ];
 
   Widget _reportCard(MonthlyReport report) {
-    final month = MaterialLocalizations.of(context)
-        .formatMonthYear(report.month);
-    final error = reportDeleteErrors[report.id];
+    final range = _reportRangeLabel(context, report);
+    final deleteError = reportDeleteErrors[report.id];
+    final sendError = reportSendErrors[report.id];
     return _panel(
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(month),
+            title: Text(range),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -479,7 +573,7 @@ class _InsightsPageState extends State<InsightsPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : PopupMenuButton<String>(
-                    tooltip: 'Options for $month report',
+                    tooltip: 'Options for $range report',
                     onSelected: (_) => confirmReportDeletion(report),
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: 'delete', child: Text('Delete')),
@@ -494,196 +588,42 @@ class _InsightsPageState extends State<InsightsPage> {
                     ),
                   ),
           ),
-          if (error != null)
-            _ApiError(message: error, retry: () => deleteReport(report.id)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: sendingReports.contains(report.id)
+                  ? null
+                  : () => sendReport(report),
+              icon: sendingReports.contains(report.id)
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.email_outlined),
+              label: const Text('Send report by email'),
+            ),
+          ),
+          if (sendError != null)
+            _ApiError(message: sendError, retry: () => sendReport(report)),
+          if (deleteError != null)
+            _ApiError(
+              message: deleteError,
+              retry: () => deleteReport(report.id),
+            ),
         ],
       ),
     );
   }
 }
 
-class _MonthlyReportEmailSettings extends StatefulWidget {
-  const _MonthlyReportEmailSettings();
-
-  @override
-  State<_MonthlyReportEmailSettings> createState() =>
-      _MonthlyReportEmailSettingsState();
-}
-
-class _MonthlyReportEmailSettingsState
-    extends State<_MonthlyReportEmailSettings> {
-  late Future<MonthlyReportEmailSchedule> _schedule = _service
-      .reportEmailSchedule();
-  MonthlyReportEmailSchedule? _current;
-  bool _enabled = false;
-  int _day = 1;
-  TimeOfDay _time = const TimeOfDay(hour: 9, minute: 0);
-  bool _saving = false;
-  String? _error;
-
-  void _apply(MonthlyReportEmailSchedule schedule) {
-    if (_current != null) return;
-    _current = schedule;
-    _enabled = schedule.enabled;
-    _day = schedule.dayOfMonth;
-    _time = TimeOfDay(
-      hour: schedule.sendTime.hour,
-      minute: schedule.sendTime.minute,
-    );
-  }
-
-  Future<void> _save() async {
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      final saved = await _service.saveReportEmailSchedule(
-        MonthlyReportEmailSchedule(
-          enabled: _enabled,
-          dayOfMonth: _day,
-          sendTime: TimeOfDayValue(_time.hour, _time.minute),
-          timezone: _current?.timezone ?? 'Europe/Vilnius',
-          verifiedEmail: _current?.verifiedEmail ?? '',
-          lastSentAt: _current?.lastSentAt,
-        ),
-      );
-      if (mounted) {
-        setState(() {
-          _current = saved;
-          _saving = false;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Monthly report email settings saved.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _saving = false;
-          _error = _errorText(error, 'Unable to save report email settings.');
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => _panel(
-    FutureBuilder<MonthlyReportEmailSchedule>(
-      future: _schedule,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const SizedBox.shrink();
-        }
-        if (snapshot.hasError) {
-          return _ApiError(
-            message: _errorText(
-              snapshot.error,
-              'Unable to load report email settings.',
-            ),
-            retry: () => setState(() {
-              _current = null;
-              _schedule = _service.reportEmailSchedule();
-            }),
-          );
-        }
-        final schedule = snapshot.requireData;
-        _apply(schedule);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Monthly report email',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              schedule.verifiedEmail.isEmpty
-                  ? 'Verify your email to receive automatic reports.'
-                  : 'Reports will be sent to: ${schedule.verifiedEmail}',
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Schedule times use Lithuania local time (Europe/Vilnius), including daylight saving time.',
-              style: TextStyle(color: _muted, fontSize: 12),
-            ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Send automatically'),
-              value: _enabled,
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() => _enabled = value),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _day,
-                    decoration: const InputDecoration(
-                      labelText: 'Day of month',
-                    ),
-                    items: [
-                      for (var day = 1; day <= 31; day++)
-                        DropdownMenuItem(value: day, child: Text('$day')),
-                    ],
-                    onChanged: _saving
-                        ? null
-                        : (value) {
-                            if (value != null) setState(() => _day = value);
-                          },
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Time of day'),
-                    subtitle: Text(_time.format(context)),
-                    onTap: _saving
-                        ? null
-                        : () async {
-                            final picked = await showTimePicker(
-                              context: context,
-                              initialTime: _time,
-                            );
-                            if (picked != null && mounted) {
-                              setState(() => _time = picked);
-                            }
-                          },
-                  ),
-                ),
-              ],
-            ),
-            const Text(
-              'If a month has fewer days, day 31 uses that month\'s last day. Reports cover the previous completed month.',
-              style: TextStyle(color: _muted, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            if (_error != null) ...[
-              Text(_error!, style: const TextStyle(color: Colors.red)),
-              const SizedBox(height: 8),
-            ],
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Save'),
-            ),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 String _generatedAt(BuildContext context, DateTime date) =>
     '${MaterialLocalizations.of(context).formatMediumDate(date)} '
     '${TimeOfDay.fromDateTime(date).format(context)}';
+
+String _reportRangeLabel(BuildContext context, MonthlyReport report) =>
+    '${MaterialLocalizations.of(context).formatMediumDate(report.dateFrom)} '
+    '– ${MaterialLocalizations.of(context).formatMediumDate(report.dateTo)}';
 
 String _trendText(SpendingAnalysis data) {
   final trend = switch (data.direction) {
@@ -710,11 +650,7 @@ class _ReportDetailsPageState extends State<_ReportDetailsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        MaterialLocalizations.of(context).formatMonthYear(widget.report.month),
-      ),
-    ),
+    appBar: AppBar(title: Text(_reportRangeLabel(context, widget.report))),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),

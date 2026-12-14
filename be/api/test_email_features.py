@@ -1,20 +1,17 @@
 import re
-from datetime import datetime, time, timedelta, timezone as dt_timezone
-from unittest.mock import patch
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
-from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from accounts.models import UserRole
-from .categorisation.service import get_default_category
+
 from .emailing import is_email_verified
-from .models import Category, EmailVerification, Expense, MonthlyReport, MonthlyReportEmailSchedule
+from .models import Category, EmailVerification, Expense, MonthlyReport
 
 
 User = get_user_model()
@@ -33,10 +30,17 @@ class EmailVerificationTests(TestCase):
         }
 
     def test_registration_stores_only_account_fields_and_does_not_grant_a_role(self):
-        response = self.client.post("/api/register/", {
-            **self.payload, "age": 24, "gender": "woman", "nationality": "Lithuanian",
-            "role": UserRole.CHALLENGE_ORGANISER,
-        }, format="json")
+        response = self.client.post(
+            "/api/register/",
+            {
+                **self.payload,
+                "age": 24,
+                "gender": "woman",
+                "nationality": "Lithuanian",
+                "role": UserRole.CHALLENGE_ORGANISER,
+            },
+            format="json",
+        )
         self.assertEqual(response.status_code, 201, response.data)
         user = User.objects.get(email=self.payload["email"])
         self.assertEqual(user.username, "new-user")
@@ -51,8 +55,9 @@ class EmailVerificationTests(TestCase):
         response = self.client.post("/api/register/", self.payload, format="json")
         self.assertEqual(response.status_code, 201)
         self.assertEqual(len(mail.outbox), 1)
-        code = re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1)
-        return code
+        self.assertEqual(mail.outbox[0].from_email, settings.DEFAULT_FROM_EMAIL)
+        self.assertEqual(mail.outbox[0].to, [self.payload["email"]])
+        return re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1)
 
     def test_registration_creates_unverified_user_and_sends_code(self):
         code = self._register()
@@ -61,7 +66,7 @@ class EmailVerificationTests(TestCase):
         self.assertFalse(user.is_active)
         self.assertFalse(is_email_verified(user))
         self.assertNotEqual(verification.code_hash, "")
-        self.assertNotIn(re.search(r"\b(\d{6})\b", mail.outbox[0].body).group(1), verification.code_hash)
+        self.assertNotIn(code, verification.code_hash)
         self.assertEqual(len(mail.outbox[0].alternatives), 1)
         html = mail.outbox[0].alternatives[0][0]
         self.assertIn("Verify your email", html)
@@ -72,7 +77,10 @@ class EmailVerificationTests(TestCase):
         code = self._register()
         wrong = self.client.post(
             "/api/verify-email/",
-            {"email": self.payload["email"], "code": "000000" if code != "000000" else "111111"},
+            {
+                "email": self.payload["email"],
+                "code": "000000" if code != "000000" else "111111",
+            },
             format="json",
         )
         self.assertEqual(wrong.status_code, 400)
@@ -149,171 +157,67 @@ class MonthlyReportEmailTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.user)
 
-    def test_user_can_only_update_own_schedule_and_email_is_verified_address(self):
+    def test_automatic_schedule_endpoint_is_removed(self):
         response = self.client.get("/api/report-email-schedule/")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["verified_email"], self.user.email)
-        self.assertEqual(response.data["timezone"], "Europe/Vilnius")
 
-        response = self.client.put(
-            "/api/report-email-schedule/",
-            {"enabled": True, "day_of_month": 31, "send_time": "18:30:00"},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 200)
-        schedule = MonthlyReportEmailSchedule.objects.get(user=self.user)
-        self.assertTrue(schedule.enabled)
-        self.assertEqual(schedule.day_of_month, 31)
-        self.assertEqual(schedule.send_time, time(18, 30))
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(MonthlyReport.objects.exists())
 
-        other = User.objects.create_user(
-            username="other@example.com",
-            email="other@example.com",
-            password="StrongPassword123!",
-        )
-        token = Token.objects.create(user=other)
-        other_client = APIClient()
-        other_client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
-        other_response = other_client.get("/api/report-email-schedule/")
-        self.assertEqual(other_response.status_code, 200)
-        self.assertEqual(other_response.data["verified_email"], other.email)
-        self.assertNotEqual(
-            MonthlyReportEmailSchedule.objects.get(user=other).day_of_month,
-            schedule.day_of_month,
-        )
-
-    @patch("api.management.commands.send_due_monthly_reports.send_monthly_report_email")
-    def test_due_schedule_sends_previous_month_and_duplicate_is_skipped(self, send_email):
-        schedule = MonthlyReportEmailSchedule.objects.create(
+    def test_manual_report_email_uses_exact_saved_range_and_authenticated_user(self):
+        report = MonthlyReport.objects.create(
             user=self.user,
-            enabled=True,
-            day_of_month=31,
-            send_time=time(9, 0),
+            date_from=date(2026, 12, 1),
+            date_to=date(2026, 12, 15),
+        )
+        food = Category.objects.create(
+            user=self.user,
+            name="Food",
+            icon="shopping_cart",
         )
         Expense.objects.create(
             user=self.user,
-            merchant="January rent",
-            amount="100.00",
-            date="2027-01-15",
-            category=get_default_category(self.user),
-        )
-        now = datetime(2027, 2, 28, 9, 0, tzinfo=dt_timezone.utc)
-        with patch("django.utils.timezone.now", return_value=now):
-            call_command("send_due_monthly_reports")
-            call_command("send_due_monthly_reports")
-
-        self.assertEqual(send_email.call_count, 1)
-        report = MonthlyReport.objects.get(user=self.user)
-        self.assertEqual((report.year, report.month), (2027, 1))
-        schedule.refresh_from_db()
-        self.assertEqual((schedule.last_sent_year, schedule.last_sent_month), (2027, 1))
-
-    @patch("api.management.commands.send_due_monthly_reports.send_monthly_report_email")
-    def test_send_failure_does_not_mark_schedule_sent(self, send_email):
-        send_email.side_effect = RuntimeError("SMTP unavailable")
-        MonthlyReportEmailSchedule.objects.create(
-            user=self.user,
-            enabled=True,
-            day_of_month=1,
-            send_time=time(9, 0),
-        )
-        now = datetime(2027, 2, 1, 9, 0, tzinfo=dt_timezone.utc)
-        with patch("django.utils.timezone.now", return_value=now):
-            call_command("send_due_monthly_reports")
-        schedule = MonthlyReportEmailSchedule.objects.get(user=self.user)
-        self.assertIsNone(schedule.last_sent_at)
-        self.assertFalse(MonthlyReport.objects.filter(user=self.user).exists())
-
-    @patch("api.management.commands.send_due_monthly_reports.send_monthly_report_email")
-    def test_non_due_schedule_does_not_send(self, send_email):
-        MonthlyReportEmailSchedule.objects.create(
-            user=self.user,
-            enabled=True,
-            day_of_month=5,
-            send_time=time(18, 0),
-        )
-        now = datetime(2027, 2, 1, 18, 0, tzinfo=dt_timezone.utc)
-        with patch("django.utils.timezone.now", return_value=now):
-            call_command("send_due_monthly_reports")
-        send_email.assert_not_called()
-
-    def test_report_email_contains_totals_and_verified_recipient(self):
-        MonthlyReportEmailSchedule.objects.create(
-            user=self.user,
-            enabled=True,
-            day_of_month=1,
-            send_time=time(9, 0),
-        )
-        food = Category.objects.create(user=self.user, name="Food", icon="shopping_cart")
-        travel = Category.objects.create(user=self.user, name="Travel", icon="directions_car")
-        Expense.objects.create(
-            user=self.user,
-            merchant="Groceries",
-            amount="25.50",
+            merchant="Inside range",
+            amount="12.00",
             date="2026-12-10",
             category=food,
         )
         Expense.objects.create(
             user=self.user,
-            merchant="Bus",
-            amount="4.50",
-            date="2026-12-11",
-            category=travel,
-        )
-        Expense.objects.create(
-            user=self.user,
-            merchant="Previous month",
-            amount="10.00",
-            date="2026-11-20",
+            merchant="Outside range",
+            amount="88.00",
+            date="2026-12-16",
             category=food,
         )
-        now = datetime(2027, 1, 1, 9, 0, tzinfo=dt_timezone.utc)
-        with patch("django.utils.timezone.now", return_value=now):
-            call_command("send_due_monthly_reports")
 
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, [self.user.email])
-        self.assertIn("Total spending: 30.00", mail.outbox[0].body)
-        self.assertIn("Expense count: 2", mail.outbox[0].body)
-        self.assertIn("Food: 25.50", mail.outbox[0].body)
-        self.assertEqual(len(mail.outbox[0].alternatives), 1)
-        html = mail.outbox[0].alternatives[0][0]
-        self.assertIn("&euro;30.00", html)
-        self.assertIn("Food", html)
-        self.assertIn("85.0%", html)
-        self.assertIn("Spending increased by 200.00%", html)
-
-    @patch("api.management.commands.send_due_monthly_reports.send_monthly_report_email")
-    def test_scheduler_uses_vilnius_local_time_and_dst(self, send_email):
-        MonthlyReportEmailSchedule.objects.create(
-            user=self.user,
-            enabled=True,
-            day_of_month=9,
-            send_time=time(1, 35),
+        response = self.client.post(
+            f"/api/monthly-reports/{report.id}/send-email/",
+            format="json",
         )
-        vilnius = ZoneInfo("Europe/Vilnius")
 
-        before_winter = datetime(2027, 1, 9, 1, 34, tzinfo=vilnius)
-        at_winter = datetime(2027, 1, 9, 1, 35, tzinfo=vilnius)
-        with patch(
-            "django.utils.timezone.now",
-            return_value=before_winter.astimezone(dt_timezone.utc),
-        ):
-            call_command("send_due_monthly_reports")
-        send_email.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].from_email, settings.DEFAULT_FROM_EMAIL)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        self.assertIn("December 2026", mail.outbox[0].subject)
+        self.assertIn("1–15", mail.outbox[0].subject)
+        self.assertIn("Total spending: 12.00", mail.outbox[0].body)
+        self.assertNotIn("88.00", mail.outbox[0].body)
+        self.assertIn("December 1–15, 2026", mail.outbox[0].alternatives[0][0])
 
-        with patch(
-            "django.utils.timezone.now",
-            return_value=at_winter.astimezone(dt_timezone.utc),
-        ):
-            call_command("send_due_monthly_reports")
-        self.assertEqual(send_email.call_count, 1)
-
-        # July has Lithuania's daylight-saving offset, but the same 01:35 wall time.
-        at_summer = datetime(2027, 7, 9, 1, 35, tzinfo=vilnius)
-        with patch(
-            "django.utils.timezone.now",
-            return_value=at_summer.astimezone(dt_timezone.utc),
-        ):
-            call_command("send_due_monthly_reports")
-        self.assertEqual(send_email.call_count, 2)
+        other = User.objects.create_user(
+            username="other-report@example.com",
+            email="other-report@example.com",
+            password="StrongPassword123!",
+        )
+        other_report = MonthlyReport.objects.create(
+            user=other,
+            date_from=date(2026, 12, 1),
+            date_to=date(2026, 12, 15),
+        )
+        forbidden = self.client.post(
+            f"/api/monthly-reports/{other_report.id}/send-email/",
+            format="json",
+        )
+        self.assertEqual(forbidden.status_code, 404)
+        self.assertEqual(len(mail.outbox), 1)

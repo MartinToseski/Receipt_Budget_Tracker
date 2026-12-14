@@ -6,7 +6,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:personal_budget_tracking_app/features/auth/presentation/pages/email_verification_page.dart';
 import 'package:personal_budget_tracking_app/features/auth/presentation/pages/registration_page.dart';
-import 'package:personal_budget_tracking_app/features/insights/data/spending_analysis_service.dart';
 
 void main() {
   testWidgets('registration sends a username and opens verification', (
@@ -65,28 +64,4 @@ void main() {
       expect(find.text('Invalid verification code.'), findsOneWidget);
     }, () => client);
   });
-
-  test(
-    'monthly schedule parses the actual verified email and serializes settings',
-    () {
-      final schedule = MonthlyReportEmailSchedule.fromJson({
-        'enabled': true,
-        'day_of_month': 31,
-        'send_time': '18:30:00',
-      'timezone': 'Europe/Vilnius',
-        'verified_email': 'real@example.com',
-        'last_sent_at': null,
-      });
-
-      expect(schedule.verifiedEmail, 'real@example.com');
-      expect(schedule.dayOfMonth, 31);
-      expect(schedule.sendTime.hour, 18);
-      expect(schedule.sendTime.minute, 30);
-      expect(schedule.toJson(), {
-        'enabled': true,
-        'day_of_month': 31,
-        'send_time': '18:30:00',
-      });
-    },
-  );
 }

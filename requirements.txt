@@ -5,3 +5,5 @@ psycopg[binary]==3.3.9
 Pillow==12.2.0
 pytesseract
 requests==2.32.5
+python-dotenv
+openai

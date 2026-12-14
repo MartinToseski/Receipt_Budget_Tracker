@@ -184,7 +184,7 @@ void main() {
   });
 
   testWidgets(
-    'Reports generate for the selected month and reload from history',
+    'Reports generate for the selected range and reload from history',
     (tester) async {
       final api = _InsightsApi();
       await _viewport(tester, const Size(360, 800));
@@ -194,15 +194,56 @@ void main() {
         await _selectDate(tester, '10/11/2025');
         await _tap(tester, find.text('Reports'));
         expect(find.text('No monthly reports yet.'), findsOneWidget);
-        expect(find.text('October 2025'), findsOneWidget);
+        for (final obsoleteLabel in [
+          'Monthly report email',
+          'Reports will be sent to:',
+          'Send automatically',
+          'Day of month',
+          'Time of day',
+          'Save',
+          'Europe/Vilnius',
+        ]) {
+          expect(find.textContaining(obsoleteLabel), findsNothing);
+        }
+        expect(
+          find.text('Unable to load report email settings.'),
+          findsNothing,
+        );
+        expect(
+          api.requests.any(
+            (request) => request.url.path == '/api/report-email-schedule/',
+          ),
+          isFalse,
+        );
+        expect(find.textContaining('Report period:'), findsOneWidget);
         await _tap(tester, find.text('Generate report'));
         expect(api.generatedMonths, [(2025, 10)]);
+        final reportRequest = api.requests.singleWhere(
+          (request) =>
+              request.method == 'POST' &&
+              request.url.path == '/api/monthly-reports/',
+        );
+        expect(jsonDecode(reportRequest.body), {
+          'date_from': '2025-10-01',
+          'date_to': '2025-10-11',
+        });
         expect(find.text('Total spending: \u20ac40.00'), findsOneWidget);
         expect(find.text('Average expense: \u20ac13.33'), findsOneWidget);
 
+        await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Send report by email'));
+        expect(
+          api.requests.any(
+            (request) =>
+                request.url.path == '/api/monthly-reports/1/send-email/',
+          ),
+          isTrue,
+        );
+
         await _restart(tester);
         await _tap(tester, find.text('Reports'));
-        await _tap(tester, find.text('October 2025'));
+        await _tap(tester, find.text('Total spending: \u20ac40.00'));
         expect(
           api.requests.any(
             (request) => request.url.path == '/api/monthly-reports/1/',
@@ -226,8 +267,8 @@ void main() {
         await _selectDate(tester, '10/11/2025');
         await _tap(tester, find.text('Reports'));
         await _tap(tester, find.text('Generate report'));
-        final report = find.widgetWithText(ListTile, 'October 2025');
-        final menu = find.byTooltip('Options for October 2025 report');
+        final report = find.text('Total spending: \u20ac40.00');
+        final menu = find.byType(PopupMenuButton<String>);
 
         await _tap(tester, menu);
         await _tap(tester, find.text('Delete'));
@@ -332,18 +373,10 @@ class _InsightsApi {
   final requests = <http.Request>[];
   final charts = <int, Map<String, dynamic>>{};
   final generatedMonths = <(int, int)>[];
-  final _reports = <(int, int), Map<String, dynamic>>{};
+  final _reports = <String, Map<String, dynamic>>{};
   Future<http.Response>? nextReportList;
   int _chartId = 0;
   bool failReportDelete = false;
-  Map<String, dynamic> reportEmailSchedule = {
-    'enabled': false,
-    'day_of_month': 1,
-    'send_time': '09:00:00',
-    'timezone': 'Europe/Vilnius',
-    'verified_email': 'test@example.com',
-    'last_sent_at': null,
-  };
 
   Future<void> run(Future<void> Function() body) =>
       http.runWithClient(body, () => MockClient(_handle));
@@ -395,28 +428,29 @@ class _InsightsApi {
           id == null ? 201 : 200,
         );
       case 'monthly-reports':
+        if (id != null && request.url.path.endsWith('/send-email/')) {
+          return _json({'message': 'Report email sent.'});
+        }
         if (method == 'DELETE') {
           if (failReportDelete) return http.Response('', 500);
           _reports.removeWhere((_, report) => report['id'] == id);
           return http.Response('', 204);
         }
         if (method == 'POST') {
-          final month = body()['month'] as int;
-          final year = body()['year'] as int;
-          final key = (year, month);
-          generatedMonths.add(key);
+          final from = DateTime.parse(body()['date_from'] as String);
+          final to = DateTime.parse(body()['date_to'] as String);
+          final key = '${body()['date_from']}/${body()['date_to']}';
+          generatedMonths.add((from.year, from.month));
           final report = _reports.putIfAbsent(
             key,
             () => {
               'id': _reports.length + 1,
-              'month': month,
-              'year': year,
+              'date_from': body()['date_from'],
+              'date_to': body()['date_to'],
+              'month': from.month,
+              'year': from.year,
               'generated_at': '2025-11-04T12:00:00Z',
-              ..._analysis(
-                DateTime(year, month),
-                DateTime(year, month + 1, 0),
-                [],
-              ),
+              ..._analysis(from, to, []),
             },
           );
           return _json(report, 201);
@@ -429,11 +463,6 @@ class _InsightsApi {
         final pending = nextReportList;
         nextReportList = null;
         return pending ?? _json(_reports.values.toList());
-      case 'report-email-schedule':
-        if (method == 'PUT') {
-          reportEmailSchedule = {...reportEmailSchedule, ...body()};
-        }
-        return _json(reportEmailSchedule);
       default:
         return http.Response('Unknown endpoint', 404);
     }

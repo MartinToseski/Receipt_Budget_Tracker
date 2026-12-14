@@ -178,7 +178,6 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     EMAIL_HOST_USER,
 )
 EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', '15'))
-
 PASSWORD_HASHERS = [
     'django.contrib.auth.hashers.BCryptPasswordHasher',
     'django.contrib.auth.hashers.PBKDF2PasswordHasher',

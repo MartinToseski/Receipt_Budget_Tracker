@@ -1,6 +1,5 @@
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.validators import UnicodeUsernameValidator
@@ -14,7 +13,6 @@ from .emailing import is_email_verified, issue_verification_code
 from .models import (
     Expense,
     ExpenseItem,
-    MonthlyReportEmailSchedule,
 )
 
 
@@ -120,38 +118,6 @@ class ResetPasswordSerializer(serializers.Serializer):
                 "confirm_password": "Passwords do not match.",
             })
         return attrs
-
-
-class ReportEmailScheduleSerializer(serializers.ModelSerializer):
-    verified_email = serializers.SerializerMethodField(read_only=True)
-
-    class Meta:
-        model = MonthlyReportEmailSchedule
-        fields = (
-            "enabled",
-            "day_of_month",
-            "send_time",
-            "timezone",
-            "verified_email",
-            "last_sent_at",
-        )
-        read_only_fields = ("timezone", "verified_email", "last_sent_at")
-
-    def get_verified_email(self, instance):
-        return instance.user.email if is_email_verified(instance.user) else ""
-
-    def validate_enabled(self, value):
-        if value and not is_email_verified(self.context["request"].user):
-            raise serializers.ValidationError(
-                "Verify your email before enabling automatic reports."
-            )
-        return value
-
-    def create(self, validated_data):
-        return MonthlyReportEmailSchedule.objects.create(
-            timezone=settings.TIME_ZONE,
-            **validated_data,
-        )
 
 
 class ExpenseItemSerializer(serializers.ModelSerializer):

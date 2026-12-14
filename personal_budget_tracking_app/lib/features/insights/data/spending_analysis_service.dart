@@ -89,62 +89,35 @@ class Visualisation {
 }
 
 class MonthlyReport {
-  MonthlyReport.fromJson(Map<String, dynamic> json)
-    : id = json['id'] as int,
-      month = DateTime(json['year'] as int, json['month'] as int),
-      generatedAt = DateTime.parse(json['generated_at'] as String).toLocal(),
-      analysis = SpendingAnalysis.fromJson(json);
-
-  final int id;
-  final DateTime month, generatedAt;
-  final SpendingAnalysis analysis;
-}
-
-class MonthlyReportEmailSchedule {
-  MonthlyReportEmailSchedule({
-    required this.enabled,
-    required this.dayOfMonth,
-    required this.sendTime,
-    required this.timezone,
-    required this.verifiedEmail,
-    this.lastSentAt,
-  });
-
-  MonthlyReportEmailSchedule.fromJson(Map<String, dynamic> json)
-    : enabled = json['enabled'] as bool? ?? false,
-      dayOfMonth = json['day_of_month'] as int? ?? 1,
-      sendTime = _parseTime(json['send_time']?.toString() ?? '09:00:00'),
-      timezone = json['timezone']?.toString() ?? 'Europe/Vilnius',
-      verifiedEmail = json['verified_email']?.toString() ?? '',
-      lastSentAt = json['last_sent_at'] == null
-          ? null
-          : DateTime.parse(json['last_sent_at'] as String).toLocal();
-
-  final bool enabled;
-  final int dayOfMonth;
-  final TimeOfDayValue sendTime;
-  final String timezone, verifiedEmail;
-  final DateTime? lastSentAt;
-
-  Map<String, Object> toJson() => {
-    'enabled': enabled,
-    'day_of_month': dayOfMonth,
-    'send_time':
-        '${sendTime.hour.toString().padLeft(2, '0')}:${sendTime.minute.toString().padLeft(2, '0')}:00',
-  };
-
-  static TimeOfDayValue _parseTime(String value) {
-    final parts = value.split(':');
-    return TimeOfDayValue(
-      int.tryParse(parts.first) ?? 9,
-      int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0,
+  factory MonthlyReport.fromJson(Map<String, dynamic> json) {
+    final start = json['date_from'] == null
+        ? DateTime(json['year'] as int, json['month'] as int, 1)
+        : DateTime.parse(json['date_from'] as String);
+    final end = json['date_to'] == null
+        ? DateTime(start.year, start.month + 1, 0)
+        : DateTime.parse(json['date_to'] as String);
+    return MonthlyReport._(
+      id: json['id'] as int,
+      dateFrom: start,
+      dateTo: end,
+      generatedAt: DateTime.parse(json['generated_at'] as String).toLocal(),
+      analysis: SpendingAnalysis.fromJson(json),
     );
   }
-}
 
-class TimeOfDayValue {
-  const TimeOfDayValue(this.hour, this.minute);
-  final int hour, minute;
+  const MonthlyReport._({
+    required this.id,
+    required this.dateFrom,
+    required this.dateTo,
+    required this.generatedAt,
+    required this.analysis,
+  });
+
+  final int id;
+  final DateTime dateFrom, dateTo;
+  DateTime get month => DateTime(dateFrom.year, dateFrom.month);
+  final DateTime generatedAt;
+  final SpendingAnalysis analysis;
 }
 
 class SpendingAnalysisService {
@@ -200,29 +173,18 @@ class SpendingAnalysisService {
     await _request('monthly-reports/$id/', method: 'DELETE');
   }
 
-  Future<MonthlyReport> generateReport(DateTime month) async =>
+  Future<MonthlyReport> generateReport(DateTime from, DateTime to) async =>
       MonthlyReport.fromJson(
         await _request(
           'monthly-reports/',
           method: 'POST',
-          body: {'month': month.month, 'year': month.year},
+          body: {'date_from': _apiDate(from), 'date_to': _apiDate(to)},
         ) as Map<String, dynamic>,
       );
 
-  Future<MonthlyReportEmailSchedule> reportEmailSchedule() async =>
-      MonthlyReportEmailSchedule.fromJson(
-        await _request('report-email-schedule/') as Map<String, dynamic>,
-      );
-
-  Future<MonthlyReportEmailSchedule> saveReportEmailSchedule(
-    MonthlyReportEmailSchedule schedule,
-  ) async => MonthlyReportEmailSchedule.fromJson(
-    await _request(
-      'report-email-schedule/',
-      method: 'PUT',
-      body: schedule.toJson(),
-    ) as Map<String, dynamic>,
-  );
+  Future<void> sendReportEmail(int id) async {
+    await _request('monthly-reports/$id/send-email/', method: 'POST');
+  }
 
   Future<Object?> _request(
     String path, {

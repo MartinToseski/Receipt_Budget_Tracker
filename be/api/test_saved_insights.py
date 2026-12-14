@@ -1,5 +1,6 @@
 ﻿from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
@@ -136,6 +137,48 @@ class SavedInsightsTests(APITestCase):
         self.assertIsNone(report["trend"]["percentage_change"])
         self.assertEqual(self.client.post(collection, {"month": 13, "year": 2026}).status_code, 400)
         self.assertEqual(self.client.post(collection, {"month": 1, "year": 0}).status_code, 400)
+
+    def test_reports_reject_current_and_future_months(self):
+        today = timezone.localdate()
+        current = (today.year, today.month)
+        future = (
+            today.year + (1 if today.month == 12 else 0),
+            1 if today.month == 12 else today.month + 1,
+        )
+        for year, month in (current, future):
+            with self.subTest(year=year, month=month):
+                response = self.client.post(
+                    reverse("monthly-report-list"),
+                    {"month": month, "year": year},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
+
+    def test_different_date_ranges_create_distinct_reports_and_exact_duplicates_reuse(self):
+        collection = reverse("monthly-report-list")
+        first = self.client.post(
+            collection,
+            {"date_from": "2026-03-01", "date_to": "2026-03-10"},
+            format="json",
+        )
+        second = self.client.post(
+            collection,
+            {"date_from": "2026-03-01", "date_to": "2026-03-15"},
+            format="json",
+        )
+        duplicate = self.client.post(
+            collection,
+            {"date_from": "2026-03-01", "date_to": "2026-03-10"},
+            format="json",
+        )
+
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(second.status_code, 201)
+        self.assertEqual(duplicate.status_code, 200)
+        self.assertEqual(first.json()["date_from"], "2026-03-01")
+        self.assertEqual(first.json()["date_to"], "2026-03-10")
+        self.assertNotEqual(first.json()["id"], second.json()["id"])
+        self.assertEqual(first.json()["id"], duplicate.json()["id"])
 
     def test_saved_insights_require_authentication(self):
         self.client.credentials()

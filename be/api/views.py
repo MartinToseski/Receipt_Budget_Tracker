@@ -24,7 +24,6 @@ from .emailing import (
 from .models import (
     EmailVerification,
     Expense,
-    MonthlyReportEmailSchedule,
     PasswordResetCode,
 )
 from .serializers import (
@@ -33,7 +32,6 @@ from .serializers import (
     LoginSerializer,
     RegistrationSerializer,
     ResetPasswordSerializer,
-    ReportEmailScheduleSerializer,
     UserProfileSerializer,
 )
 
@@ -294,51 +292,6 @@ class ExpenseListFilters(serializers.Serializer):
         if start is not None and end is not None and start > end:
             raise serializers.ValidationError({"date_to": "Use a date on or after the start date."})
         return attrs
-
-
-class ReportEmailScheduleView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def _get_schedule(self, user):
-        schedule, _ = MonthlyReportEmailSchedule.objects.get_or_create(
-            user=user,
-            defaults={"timezone": timezone.get_current_timezone_name()},
-        )
-        return schedule
-
-    def get(self, request):
-        return Response(
-            ReportEmailScheduleSerializer(
-                self._get_schedule(request.user),
-                context={"request": request},
-            ).data
-        )
-
-    def put(self, request):
-        return self._update(request, partial=False)
-
-    def patch(self, request):
-        return self._update(request, partial=True)
-
-    def _update(self, request, partial):
-        schedule = self._get_schedule(request.user)
-        serializer = ReportEmailScheduleSerializer(
-            schedule,
-            data=request.data,
-            partial=partial,
-            context={"request": request},
-        )
-        serializer.is_valid(raise_exception=True)
-        schedule = serializer.save()
-        if schedule.timezone != timezone.get_current_timezone_name():
-            schedule.timezone = timezone.get_current_timezone_name()
-            schedule.save(update_fields=["timezone", "updated_at"])
-        return Response(
-            ReportEmailScheduleSerializer(
-                schedule,
-                context={"request": request},
-            ).data
-        )
 
 
 class ExpenseViewSet(viewsets.ModelViewSet):

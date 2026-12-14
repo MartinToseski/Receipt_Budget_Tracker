@@ -1,10 +1,9 @@
+from calendar import monthrange
+from datetime import date
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
 from django.db.models.functions import Lower
-from decimal import Decimal
-from django.conf import settings
-from django.db import models
 from django.utils import timezone
 
 
@@ -132,35 +131,6 @@ class PasswordResetCode(models.Model):
 
     def __str__(self):
         return f"Password reset code for {self.user.email}"
-
-
-class MonthlyReportEmailSchedule(models.Model):
-    """Per-user schedule for sending the previous completed month's report."""
-
-    user = models.OneToOneField(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="monthly_report_email_schedule",
-    )
-    enabled = models.BooleanField(default=False)
-    day_of_month = models.PositiveSmallIntegerField(default=1)
-    send_time = models.TimeField(default="09:00:00")
-    timezone = models.CharField(max_length=64, default=settings.TIME_ZONE)
-    last_sent_at = models.DateTimeField(null=True, blank=True)
-    last_sent_year = models.PositiveSmallIntegerField(null=True, blank=True)
-    last_sent_month = models.PositiveSmallIntegerField(null=True, blank=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        constraints = [
-            models.CheckConstraint(
-                condition=models.Q(day_of_month__gte=1, day_of_month__lte=31),
-                name="monthly_schedule_day_between_1_and_31",
-            ),
-        ]
-
-    def __str__(self):
-        return f"Monthly report schedule for {self.user.email}"
 
 
 class Expense(models.Model):
@@ -399,24 +369,33 @@ class MonthlyReport(models.Model):
     )
     month = models.PositiveSmallIntegerField()
     year = models.PositiveSmallIntegerField()
+    date_from = models.DateField()
+    date_to = models.DateField()
+
     recommendation_summary = models.TextField(
         blank=True,
         default="",
     )
     generated_at = models.DateTimeField(auto_now_add=True)
-    email_sent = models.BooleanField(default=False)
-    sent_at = models.DateTimeField(
-        null=True,
-        blank=True,
-    )
-
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["user", "year", "month"],
-                name="unique_monthly_report_per_user",
+                fields=["user", "date_from", "date_to"],
+                name="unique_report_range_per_user",
             ),
         ]
 
+    def save(self, *args, **kwargs):
+        if self.date_from is None and self.year and self.month:
+            self.date_from = date(self.year, self.month, 1)
+        if self.date_to is None and self.date_from is not None:
+            self.date_to = self.date_from.replace(
+                day=monthrange(self.date_from.year, self.date_from.month)[1],
+            )
+        if self.date_from is not None:
+            self.month = self.date_from.month
+            self.year = self.date_from.year
+        super().save(*args, **kwargs)
+
     def __str__(self):
-        return f"{self.month}/{self.year}"
+        return f"{self.date_from} - {self.date_to}"
