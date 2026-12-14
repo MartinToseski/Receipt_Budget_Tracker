@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../categories/data/category_service.dart';
 import '../../challenge_store.dart';
 import '../../data/challenge_service.dart';
 
@@ -25,10 +24,8 @@ class _EditChallengePageState extends State<EditChallengePage> {
   static const dark = Color(0xFF17231F);
   static const muted = Color(0xFF718078);
   static const border = Color(0xFFE2E9E5);
-  static const danger = Color(0xFFD14343);
 
   final ChallengeService _challengeService = ChallengeService();
-  final CategoryService _categoryService = CategoryService();
 
   late TextEditingController _titleController;
   late TextEditingController _descriptionController;
@@ -38,14 +35,32 @@ class _EditChallengePageState extends State<EditChallengePage> {
   late DateTime _startDate;
   late DateTime _endDate;
   late String selectedType;
-  int? selectedCategoryId;
-  late String selectedCategoryName;
 
-  List _categories = const [];
-  bool _loadingCategories = true;
   bool _isSaving = false;
 
-  bool get _hasStarted => widget.challenge.status == 'Active' || widget.challenge.status == 'Finished';
+  DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  bool get _hasStarted {
+    final normalized = widget.challenge.status.trim().toLowerCase();
+    if (normalized == 'finished') return true;
+
+    final start = widget.challenge.startDate;
+    if (start != null) {
+      final today = _dateOnly(DateTime.now());
+      final startDay = _dateOnly(start);
+      return !startDay.isAfter(today);
+    }
+
+    return false;
+  }
+
+  String _normalizeInitialType(String rawType) {
+    final compact = rawType.trim().toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
+    if (compact == 'budgetcap' || compact == 'budgetlimit' || compact == 'categorycut') {
+      return 'Budget limit';
+    }
+    return 'No-spend';
+  }
 
   @override
   void initState() {
@@ -54,17 +69,15 @@ class _EditChallengePageState extends State<EditChallengePage> {
     _titleController = TextEditingController(text: c.title);
     _descriptionController = TextEditingController(text: c.description);
 
-    final digits = c.limitAmount.replaceAll(RegExp(r'[^0-9]'), '');
-    _limitController = TextEditingController(text: digits.isEmpty ? '50' : digits);
+    final rawBudget = c.targetAmount != null
+        ? c.targetAmount!.toStringAsFixed(c.targetAmount! % 1 == 0 ? 0 : 2)
+        : c.limitAmount.replaceAll(RegExp(r'[^0-9.]'), '');
+    _limitController = TextEditingController(text: rawBudget.isEmpty ? '50' : rawBudget);
     _maxStrikesController = TextEditingController(text: c.maxStrikes.toString());
 
     _startDate = c.startDate ?? DateTime.now();
     _endDate = c.endDate ?? _startDate.add(const Duration(days: 7));
-    selectedType = c.type;
-    selectedCategoryName =
-        c.trackedCategory.isNotEmpty ? c.trackedCategory : c.categoryName;
-
-    _loadCategories();
+    selectedType = _normalizeInitialType(c.type);
   }
 
   @override
@@ -75,42 +88,6 @@ class _EditChallengePageState extends State<EditChallengePage> {
     _maxStrikesController.dispose();
     super.dispose();
   }
-
-  Future<void> _loadCategories() async {
-      try {
-        final result = await _categoryService.list();
-        if (!mounted) return;
-        final items = [
-          for (final c in result.categories)
-            if (c.id != null) {'id': c.id!, 'name': c.name},
-        ];
-
-        Map<String, dynamic>? matched;
-        if (items.isNotEmpty) {
-          final targetName = selectedCategoryName.trim().toLowerCase();
-          for (final item in items) {
-            if ((item['name'] as String).trim().toLowerCase() == targetName) {
-              matched = item;
-              break;
-            }
-          }
-          matched ??= items.first;
-        }
-
-        setState(() {
-          _categories = items;
-          if (matched != null) {
-            selectedCategoryId = matched['id'] as int;
-            selectedCategoryName = matched['name'] as String;
-          }
-          _loadingCategories = false;
-        });
-      } catch (_) {
-        if (mounted) {
-          setState(() => _loadingCategories = false);
-        }
-      }
-    }
 
   String _formatApiDate(DateTime d) {
     final y = d.year.toString().padLeft(4, '0');
@@ -158,14 +135,7 @@ class _EditChallengePageState extends State<EditChallengePage> {
   }
 
   String _backendChallengeType() {
-    switch (selectedType) {
-      case 'Budget limit':
-      case 'Category cut':
-        return 'Budget_Cap';
-      case 'No-spend':
-      default:
-        return 'Zero_Spend';
-    }
+    return selectedType == 'Budget limit' ? 'Budget_Cap' : 'Zero_Spend';
   }
 
   Future<void> _saveChanges() async {
@@ -192,7 +162,7 @@ class _EditChallengePageState extends State<EditChallengePage> {
         return;
       }
       final backendType = _backendChallengeType();
-      final parsedBudget = int.tryParse(_limitController.text.replaceAll(RegExp(r'[^0-9]'), ''));
+      final parsedBudget = double.tryParse(_limitController.text.trim());
       final parsedStrikes = int.tryParse(_maxStrikesController.text.trim()) ?? widget.challenge.maxStrikes;
 
       if (backendType == 'Budget_Cap' && (parsedBudget == null || parsedBudget <= 0)) {
@@ -208,7 +178,6 @@ class _EditChallengePageState extends State<EditChallengePage> {
         'end_date': _formatApiDate(_endDate),
         'max_budget': backendType == 'Budget_Cap' ? parsedBudget : null,
         'max_strikes': parsedStrikes < 0 ? 0 : parsedStrikes,
-        if (selectedCategoryId != null) 'category_ids': [selectedCategoryId],
       });
     }
 
@@ -220,8 +189,6 @@ class _EditChallengePageState extends State<EditChallengePage> {
         payload,
         currentUsername: widget.currentUsername,
       );
-      updated.trackedCategory = selectedCategoryName;
-      updated.trackedCategoryNames = [selectedCategoryName];
       ChallengeStore.updateChallenge(updated);
       if (mounted) {
         Navigator.pop(context, true);
@@ -313,17 +280,12 @@ class _EditChallengePageState extends State<EditChallengePage> {
                     const SizedBox(height: 20),
 
                     _buildFieldLabel('Challenge type'),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _buildTypeChip('No-spend', enabled: canEditRules),
-                          const SizedBox(width: 8),
-                          _buildTypeChip('Budget limit', enabled: canEditRules),
-                          const SizedBox(width: 8),
-                          _buildTypeChip('Category cut', enabled: canEditRules),
-                        ],
-                      ),
+                    Row(
+                      children: [
+                        _buildTypeChip('No-spend', enabled: canEditRules),
+                        const SizedBox(width: 8),
+                        _buildTypeChip('Budget limit', enabled: canEditRules),
+                      ],
                     ),
                     const SizedBox(height: 20),
 
@@ -360,10 +322,6 @@ class _EditChallengePageState extends State<EditChallengePage> {
                     ),
                     const SizedBox(height: 20),
 
-                    _buildFieldLabel('Tracked category'),
-                    _buildCategoryDropdown(enabled: canEditRules),
-                    const SizedBox(height: 20),
-
                     Row(
                       children: [
                         Expanded(
@@ -375,7 +333,7 @@ class _EditChallengePageState extends State<EditChallengePage> {
                                 controller: _limitController,
                                 hint: '50',
                                 enabled: canEditRules && isBudgetCap,
-                                keyboardType: TextInputType.number,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
                               ),
                             ],
                           ),
@@ -527,113 +485,6 @@ class _EditChallengePageState extends State<EditChallengePage> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCategoryDropdown({required bool enabled}) {
-    if (_loadingCategories) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: border),
-        ),
-        child: const Row(
-          children: [
-            SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: green),
-            ),
-            SizedBox(width: 10),
-            Text('Loading categories...', style: TextStyle(color: muted, fontSize: 14)),
-          ],
-        ),
-      );
-    }
-
-    if (_categories.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: border),
-        ),
-        child: const Text(
-          'No categories available',
-          style: TextStyle(color: danger, fontSize: 14),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      decoration: BoxDecoration(
-        color: enabled ? Colors.white : const Color(0xFFEBF0ED),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<int>(
-          value: selectedCategoryId,
-          isExpanded: true,
-          icon: const Icon(Icons.keyboard_arrow_down, color: muted, size: 22),
-          items: _categories.map((cat) {
-            final id = cat['id'] as int;
-            final name = cat['name'] as String;
-            return DropdownMenuItem<int>(
-              value: id,
-              child: Row(
-                children: [
-                  const Icon(Icons.label_outlined, size: 18, color: muted),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: greenSoft,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: green,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            color: green,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-          onChanged: enabled
-              ? (value) {
-                  if (value == null) return;
-                  final match = _categories.firstWhere((c) => c['id'] == value);
-                  setState(() {
-                    selectedCategoryId = value;
-                    selectedCategoryName = match['name'] as String;
-                  });
-                }
-              : null,
         ),
       ),
     );

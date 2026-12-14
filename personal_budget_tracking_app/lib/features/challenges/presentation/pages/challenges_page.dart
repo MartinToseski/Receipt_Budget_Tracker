@@ -53,6 +53,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
 
   bool get _canCreateChallenge =>
       widget.isOrganiser ||
+      LoginPage.isOrganiser ||
       ChallengeStore.challenges.any((c) => c.isOrganiser);
 
   @override
@@ -78,6 +79,53 @@ class _ChallengesPageState extends State<ChallengesPage> {
       default:
         return null;
     }
+  }
+
+  DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  DateTime? _parseDate(dynamic value) {
+    if (value == null) return null;
+    if (value is DateTime) return _dateOnly(value);
+    final raw = value.toString().trim();
+    if (raw.isEmpty) return null;
+    final parsed = DateTime.tryParse(raw);
+    return parsed != null ? _dateOnly(parsed) : null;
+  }
+
+  String _computedStatus(Challenge c) {
+      final today = _dateOnly(DateTime.now());
+      final start = _parseDate(c.startDate);
+      final end = _parseDate(c.endDate);
+
+      if (start != null && today.isBefore(start)) {
+        return 'Upcoming';
+      }
+      if (end != null && today.isAfter(end)) {
+        return 'Finished';
+      }
+      return 'Active';
+    }
+
+  String _normalizedTypeKey(String? rawType) {
+    final normalized = (rawType ?? '')
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\s_-]+'), '');
+
+    switch (normalized) {
+      case 'nospend':
+      case 'zerospend':
+        return 'zero_spend';
+      case 'budgetlimit':
+      case 'budgetcap':
+        return 'budget_cap';
+      default:
+        return normalized;
+    }
+  }
+
+  bool _matchesTypeFilter(Challenge c, String filterLabel) {
+    return _normalizedTypeKey(c.type) == _normalizedTypeKey(filterLabel);
   }
 
   Future<void> _loadChallenges({bool showSpinnerIfEmpty = true}) async {
@@ -118,10 +166,10 @@ class _ChallengesPageState extends State<ChallengesPage> {
       if (selectedFilter == 'Joined' && !c.isJoined) {
         return false;
       }
-      if (selectedStatus != null && c.status != selectedStatus) {
+      if (selectedStatus != null && _computedStatus(c) != selectedStatus) {
         return false;
       }
-      if (selectedType != null && c.type != selectedType) {
+      if (selectedType != null && !_matchesTypeFilter(c, selectedType!)) {
         return false;
       }
       if (_searchQuery != null && _searchQuery!.trim().isNotEmpty) {
@@ -251,7 +299,6 @@ class _ChallengesPageState extends State<ChallengesPage> {
                         selectedStatus = null;
                         selectedType = null;
                       });
-                      _loadChallenges(showSpinnerIfEmpty: false);
                     },
                   ),
                   const SizedBox(width: 8),
@@ -271,14 +318,13 @@ class _ChallengesPageState extends State<ChallengesPage> {
                     options: const ['Active', 'Upcoming', 'Finished'],
                     onSelected: (val) {
                       setState(() => selectedStatus = val);
-                      _loadChallenges(showSpinnerIfEmpty: false);
                     },
                   ),
                   const SizedBox(width: 8),
                   _dropdownFilterChip(
                     label: selectedType ?? 'Type',
                     isSelected: selectedType != null,
-                    options: const ['No-spend', 'Budget limit', 'Category cut'],
+                    options: const ['No-spend', 'Budget limit'],
                     onSelected: (val) => setState(() => selectedType = val),
                   ),
                 ],
@@ -460,6 +506,8 @@ class _ChallengesPageState extends State<ChallengesPage> {
   }
 
   Widget _buildChallengeCard(Challenge challenge) {
+    final status = _computedStatus(challenge);
+
     return GestureDetector(
       onTap: () => _openDetails(challenge),
       child: Container(
@@ -514,7 +562,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
             const SizedBox(height: 12),
             Row(
               children: [
-                _buildStatusChip(challenge.status),
+                _buildStatusChip(status),
                 if (challenge.isJoined) ...[
                   const SizedBox(width: 8),
                   Container(
@@ -560,7 +608,7 @@ class _ChallengesPageState extends State<ChallengesPage> {
                 ),
               ],
             ),
-            if (challenge.status == 'Active' &&
+            if (status == 'Active' &&
                 challenge.currentDay != null &&
                 challenge.totalDays != null) ...[
               const SizedBox(height: 14),

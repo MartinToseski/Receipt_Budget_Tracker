@@ -94,17 +94,13 @@ class ChallengeSerializer(serializers.ModelSerializer):
 
     @transaction.atomic
     def create(self, validated_data):
-        category_ids = validated_data.pop("category_ids", None)
-        challenge = super().create(validated_data)
-        self._sync_categories(challenge, category_ids)
-        return challenge
+        validated_data.pop("category_ids", None)
+        return super().create(validated_data)
 
     @transaction.atomic
     def update(self, instance, validated_data):
-        category_ids = validated_data.pop("category_ids", None)
-        challenge = super().update(instance, validated_data)
-        self._sync_categories(challenge, category_ids)
-        return challenge
+        validated_data.pop("category_ids", None)
+        return super().update(instance, validated_data)
 
 
 class LeaderboardEntrySerializer(serializers.ModelSerializer):

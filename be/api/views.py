@@ -2,7 +2,7 @@ import logging
 
 from django.contrib.auth import authenticate
 from django.contrib.auth.hashers import check_password
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -15,6 +15,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .categorisation.challenge_service import evaluate_expense_for_challenges
 from .categorisation.service import DEFAULT_CATEGORY_NAME
 from .emailing import (
     PASSWORD_RESET_RESEND_COOLDOWN,
@@ -46,6 +47,10 @@ PASSWORD_RESET_GENERIC_MESSAGE = (
 )
 
 
+def _user_is_organiser(user) -> bool:
+    return user.groups.filter(name__iexact="organiser").exists()
+
+
 class RegistrationView(APIView):
     permission_classes = [AllowAny]
 
@@ -70,14 +75,14 @@ class RegistrationView(APIView):
                         "id": user.id,
                         "full_name": user.first_name,
                         "email": user.email,
-                    }
+                    },
                 },
-                status=status.HTTP_201_CREATED
+                status=status.HTTP_201_CREATED,
             )
 
         return Response(
             serializer.errors,
-            status=status.HTTP_400_BAD_REQUEST
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
 
@@ -163,6 +168,7 @@ class LoginView(APIView):
             user = serializer.validated_data["user"]
 
             token, created = Token.objects.get_or_create(user=user)
+            is_organiser = _user_is_organiser(user)
 
             return Response(
                 {
@@ -172,14 +178,15 @@ class LoginView(APIView):
                         "id": user.id,
                         "full_name": user.first_name,
                         "email": user.email,
-                    }
+                        "is_organiser": is_organiser,
+                    },
                 },
-                status=status.HTTP_200_OK
+                status=status.HTTP_200_OK,
             )
 
         return Response(
             serializer.errors,
-            status=status.HTTP_400_BAD_REQUEST
+            status=status.HTTP_400_BAD_REQUEST,
         )
 
 
@@ -201,8 +208,8 @@ class ForgotPasswordView(APIView):
                     ).first()
                     now = timezone.now()
                     if (
-                        reset is None
-                        or reset.last_sent_at + PASSWORD_RESET_RESEND_COOLDOWN <= now
+                            reset is None
+                            or reset.last_sent_at + PASSWORD_RESET_RESEND_COOLDOWN <= now
                     ):
                         issue_password_reset_code(user)
             except Exception:
@@ -240,10 +247,10 @@ class ResetPasswordView(APIView):
                 ).first()
                 now = timezone.now()
                 if (
-                    reset is None
-                    or reset.used_at is not None
-                    or reset.expires_at <= now
-                    or not check_password(code, reset.code_hash)
+                        reset is None
+                        or reset.used_at is not None
+                        or reset.expires_at <= now
+                        or not check_password(code, reset.code_hash)
                 ):
                     return Response(invalid_code, status=status.HTTP_400_BAD_REQUEST)
 
@@ -278,7 +285,7 @@ class LogoutView(APIView):
 
         return Response(
             {"message": "Logout successful."},
-            status=status.HTTP_200_OK
+            status=status.HTTP_200_OK,
         )
 
 
@@ -288,11 +295,14 @@ class CurrentUserView(APIView):
     def get(self, request):
         user = request.user
 
-        return Response({
-            "id": user.id,
-            "full_name": user.first_name,
-            "email": user.email,
-        })
+        return Response(
+            {
+                "id": user.id,
+                "full_name": user.first_name,
+                "email": user.email,
+                "is_organiser": _user_is_organiser(user),
+            }
+        )
 
 
 class ExpenseListFilters(serializers.Serializer):
@@ -391,4 +401,9 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        expense = serializer.save(user=self.request.user)
+        transaction.on_commit(lambda: evaluate_expense_for_challenges(expense.id))
+
+    def perform_update(self, serializer):
+        expense = serializer.save()
+        transaction.on_commit(lambda: evaluate_expense_for_challenges(expense.id))

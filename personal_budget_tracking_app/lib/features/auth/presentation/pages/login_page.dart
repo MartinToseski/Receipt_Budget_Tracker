@@ -24,6 +24,11 @@ class LoginPage extends StatefulWidget {
     return int.tryParse(raw?.toString() ?? '');
   }
 
+  static bool get isOrganiser {
+      final value = currentUser?['is_organiser'];
+      return value == true;
+    }
+
   @override
   State<LoginPage> createState() => _LoginPageState();
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../categories/data/category_service.dart';
 import '../../challenge_store.dart';
 import '../../data/challenge_service.dart';
 
@@ -18,15 +17,12 @@ class CreateChallengePage extends StatefulWidget {
 
 class _CreateChallengePageState extends State<CreateChallengePage> {
   static const green = Color(0xFF08785C);
-  static const greenSoft = Color(0xFFDCEDE5);
   static const background = Color(0xFFF4F7F5);
   static const dark = Color(0xFF17231F);
   static const muted = Color(0xFF718078);
   static const border = Color(0xFFE2E9E5);
-  static const danger = Color(0xFFD14343);
 
   final ChallengeService _challengeService = ChallengeService();
-  final CategoryService _categoryService = CategoryService();
 
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
@@ -37,17 +33,7 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
   DateTime _endDate = DateTime.now().add(const Duration(days: 8));
 
   String selectedType = 'Budget limit';
-  int? selectedCategoryId;
-  String selectedCategoryName = 'Groceries';
-  List _categories = const [];
-  bool _loadingCategories = true;
   bool _isSubmitting = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCategories();
-  }
 
   @override
   void dispose() {
@@ -57,42 +43,6 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
     _maxStrikesController.dispose();
     super.dispose();
   }
-
-  Future<void> _loadCategories() async {
-      try {
-        final result = await _categoryService.list();
-        if (!mounted) return;
-        final items = [
-          for (final c in result.categories)
-            if (c.id != null) {'id': c.id!, 'name': c.name},
-        ];
-
-        Map<String, dynamic>? matched;
-        if (items.isNotEmpty) {
-          final targetName = selectedCategoryName.trim().toLowerCase();
-          for (final item in items) {
-            if ((item['name'] as String).trim().toLowerCase() == targetName) {
-              matched = item;
-              break;
-            }
-          }
-          matched ??= items.first;
-        }
-
-        setState(() {
-          _categories = items;
-          if (matched != null) {
-            selectedCategoryId = matched['id'] as int;
-            selectedCategoryName = matched['name'] as String;
-          }
-          _loadingCategories = false;
-        });
-      } catch (_) {
-        if (mounted) {
-          setState(() => _loadingCategories = false);
-        }
-      }
-    }
 
   String _formatApiDate(DateTime d) {
     final y = d.year.toString().padLeft(4, '0');
@@ -139,15 +89,14 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
   }
 
   String _backendChallengeType() {
-    switch (selectedType) {
-      case 'Budget limit':
-      case 'Category cut':
-        return 'Budget_Cap';
-      case 'No-spend':
-      default:
-        return 'Zero_Spend';
+      switch (selectedType) {
+        case 'Budget limit':
+          return 'Budget_Cap';
+        case 'No-spend':
+        default:
+          return 'Zero_Spend';
+      }
     }
-  }
 
   Future<void> _publishChallenge() async {
     if (_isSubmitting) return;
@@ -168,10 +117,13 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
     }
 
     final backendType = _backendChallengeType();
-    final parsedBudget = int.tryParse(_limitController.text.replaceAll(RegExp(r'[^0-9]'), ''));
-    final parsedStrikes = int.tryParse(_maxStrikesController.text.trim()) ?? 2;
+    final parsedBudget =
+        int.tryParse(_limitController.text.replaceAll(RegExp(r'[^0-9]'), ''));
+    final parsedStrikes =
+        int.tryParse(_maxStrikesController.text.trim()) ?? 2;
 
-    if (backendType == 'Budget_Cap' && (parsedBudget == null || parsedBudget <= 0)) {
+    if (backendType == 'Budget_Cap' &&
+        (parsedBudget == null || parsedBudget <= 0)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter a valid positive budget limit.')),
       );
@@ -189,7 +141,6 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
       'max_budget': backendType == 'Budget_Cap' ? parsedBudget : null,
       'max_strikes': parsedStrikes < 0 ? 0 : parsedStrikes,
       'is_active': true,
-      if (selectedCategoryId != null) 'category_ids': [selectedCategoryId],
     };
 
     try {
@@ -197,8 +148,6 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
         payload,
         currentUsername: widget.currentUsername,
       );
-      created.trackedCategory = selectedCategoryName;
-      created.trackedCategoryNames = [selectedCategoryName];
       ChallengeStore.updateChallenge(created);
       if (mounted) {
         Navigator.pop(context, true);
@@ -228,7 +177,8 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                    onPressed:
+                        _isSubmitting ? null : () => Navigator.pop(context),
                     icon: const Icon(Icons.chevron_left, color: dark, size: 30),
                   ),
                   const SizedBox(width: 4),
@@ -268,18 +218,13 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                     const SizedBox(height: 20),
 
                     _buildFieldLabel('Challenge type'),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _buildTypeChip('No-spend'),
-                          const SizedBox(width: 8),
-                          _buildTypeChip('Budget limit'),
-                          const SizedBox(width: 8),
-                          _buildTypeChip('Category cut'),
-                        ],
-                      ),
-                    ),
+                                        Row(
+                                          children: [
+                                            _buildTypeChip('No-spend'),
+                                            const SizedBox(width: 8),
+                                            _buildTypeChip('Budget limit'),
+                                          ],
+                                        ),
                     const SizedBox(height: 20),
 
                     Row(
@@ -313,17 +258,17 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
                     ),
                     const SizedBox(height: 20),
 
-                    _buildFieldLabel('Tracked category'),
-                    _buildCategorySelector(),
-                    const SizedBox(height: 20),
-
                     Row(
                       children: [
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _buildFieldLabel(isBudgetCap ? 'Max budget (€)' : 'Budget cap (N/A)'),
+                              _buildFieldLabel(
+                                isBudgetCap
+                                    ? 'Max budget (€)'
+                                    : 'Budget cap (N/A)',
+                              ),
                               _buildTextField(
                                 controller: _limitController,
                                 hint: '50',
@@ -362,7 +307,8 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
               child: _isSubmitting
                   ? const SizedBox(
                       height: 52,
-                      child: Center(child: CircularProgressIndicator(color: green)),
+                      child: Center(
+                          child: CircularProgressIndicator(color: green)),
                     )
                   : SizedBox(
                       width: double.infinity,
@@ -433,6 +379,10 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
           hintText: hint,
           hintStyle: const TextStyle(color: muted, fontSize: 14),
           border: InputBorder.none,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(color: muted, fontSize: 14),
+          border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 14,
@@ -494,113 +444,6 @@ class _CreateChallengePageState extends State<CreateChallengePage> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCategorySelector() {
-    if (_loadingCategories) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: border),
-        ),
-        child: const Row(
-          children: [
-            SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2, color: green),
-            ),
-            SizedBox(width: 10),
-            Text('Loading categories...', style: TextStyle(color: muted, fontSize: 14)),
-          ],
-        ),
-      );
-    }
-
-    if (_categories.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: border),
-        ),
-        child: const Text(
-          'No categories available',
-          style: TextStyle(color: danger, fontSize: 14),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: border),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<int>(
-          value: selectedCategoryId,
-          isExpanded: true,
-          icon: const Icon(Icons.keyboard_arrow_down, color: muted, size: 22),
-          items: _categories.map((cat) {
-            final id = cat['id'] as int;
-            final name = cat['name'] as String;
-            return DropdownMenuItem<int>(
-              value: id,
-              child: Row(
-                children: [
-                  const Icon(Icons.label_outlined, size: 18, color: muted),
-                  const SizedBox(width: 10),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: greenSoft,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: const BoxDecoration(
-                            color: green,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          name,
-                          style: const TextStyle(
-                            color: green,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-          onChanged: _isSubmitting
-              ? null
-              : (value) {
-                  if (value == null) return;
-                  final match = _categories.firstWhere((c) => c['id'] == value);
-                  setState(() {
-                    selectedCategoryId = value;
-                    selectedCategoryName = match['name'] as String;
-                  });
-                },
         ),
       ),
     );

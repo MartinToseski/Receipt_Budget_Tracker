@@ -3,7 +3,7 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 from ..models import Category, Expense, ExpenseItem
-from .challenge_service import evaluate_expense_for_challenges
+from ..challenges.challenge_service import evaluate_expense_for_challenges
 
 
 def _default_text_q():

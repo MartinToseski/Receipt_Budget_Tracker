@@ -90,12 +90,17 @@ class Participant {
     Map<String, dynamic> json, {
     String? currentUsername,
   }) {
-    final rawPoints = json['points'] ?? json['score'];
-    final points = rawPoints is int
-        ? rawPoints
-        : int.tryParse(rawPoints?.toString() ?? '') ?? 0;
+    final rawPoints = json['points'] ??
+            json['score'] ??
+            json['current_score'] ??
+            json['calculated_score'];
+        final points = rawPoints is int
+            ? rawPoints
+            : rawPoints is num
+                ? rawPoints.round()
+                : (double.tryParse(rawPoints?.toString() ?? '')?.round() ?? 0);
 
-    final rawBreaks = json['breaks_count'] ?? json['strikes'] ?? 0;
+    final rawBreaks = json['strike_count'] ?? json['breaks_count'] ?? json['strikes'] ?? 0;
     final breaks = rawBreaks is int
         ? rawBreaks
         : int.tryParse(rawBreaks.toString()) ?? 0;
@@ -256,7 +261,7 @@ class Challenge {
             ? json['is_participant'] as bool
             : isOrganiser);
 
-    final rawTarget = json['target_amount'] ?? json['goal_amount'] ?? json['limit_amount'];
+    final rawTarget = json['target_amount'] ?? json['max_budget'] ?? json['goal_amount'] ?? json['limit_amount'];
     final targetAmount = rawTarget is num
         ? rawTarget.toDouble()
         : double.tryParse(rawTarget?.toString() ?? '');
@@ -367,7 +372,7 @@ if (status >= 200 && status < 300) return data;
     if (status == 403) throw ChallengeApiException('You are not authorized to perform this action.');
     if (status == 404) throw ChallengeApiException('This item no longer exists. Refresh and try again.');
 
-    final fieldErrors = <String, String>{};
+final fieldErrors = <String, String>{};
     if (data is Map) {
       for (final entry in data.entries) {
         final value = entry.value;
@@ -376,5 +381,20 @@ if (status >= 200 && status < 300) return data;
     }
     final message = fieldErrors['detail'] ?? (fieldErrors.isEmpty ? _genericError : fieldErrors.values.join('\n'));
     throw ChallengeApiException(message, fieldErrors);
+
+  static void withdrawChallenge(String id) {
+    final challenge = getById(id);
+    if (challenge == null) return;
+    challenge.isJoined = false;
+  }
+
+  static void removeParticipants(String challengeId, Iterable<String> participantIds) {
+    final challenge = getById(challengeId);
+    if (challenge == null) return;
+    final idSet = participantIds.toSet();
+    challenge.participants.removeWhere(
+      (p) => idSet.contains(p.id) || idSet.contains(p.username),
+    );
+    challenge.participantsCount = challenge.participants.length;
   }
 }

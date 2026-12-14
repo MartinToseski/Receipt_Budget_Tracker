@@ -4,11 +4,13 @@ from django.db import transaction
 from ..models import Challenge, ChallengeParticipant
 
 
-def _tracked_names_for_challenge(challenge):
+def _tracked_names_for_participant(challenge, user_id):
     return {
         link.category.name.strip().casefold()
         for link in challenge.challenge_categories.all()
-        if link.category and link.category.name
+        if link.category
+           and link.category.user_id == user_id
+           and link.category.name
     }
 
 
@@ -64,7 +66,7 @@ def evaluate_expense_for_challenges(expense_id):
 
     for participant in participations:
         challenge = participant.challenge
-        tracked_names = _tracked_names_for_challenge(challenge)
+        tracked_names = _tracked_names_for_participant(challenge, participant.user_id)
         if not tracked_names:
             continue
 
@@ -81,11 +83,7 @@ def evaluate_expense_for_challenges(expense_id):
             if updated_spent > Decimal(str(challenge.max_budget)):
                 participant.strike_count += 1
 
-        if participant.strike_count > challenge.max_strikes or (
-            challenge.challenge_type == Challenge.ChallengeType.BUDGET_CAP
-            and challenge.max_budget is not None
-            and updated_spent > Decimal(str(challenge.max_budget))
-        ):
+        if participant.strike_count > challenge.max_strikes:
             participant.status = ChallengeParticipant.Status.FAILED
 
         participant.save(update_fields=["current_spent", "strike_count", "status"])

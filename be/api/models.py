@@ -87,9 +87,6 @@ class ChallengeParticipant(models.Model):
         ]
         ordering = ["-joined_date", "id"]
 
-    def __str__(self):
-        return f"{self.user} in {self.challenge} ({self.status})"
-
 
 class EmailVerification(models.Model):
     """The current email verification challenge for a newly registered user."""

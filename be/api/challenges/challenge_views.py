@@ -1,20 +1,32 @@
+from django.contrib.auth.models import Group
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .challenge_serializers import ChallengeSerializer, LeaderboardEntrySerializer
 from .challenge_service import calculate_score
-from ..models import Challenge, ChallengeParticipant
+from ..models import Category, Challenge, ChallengeCategory, ChallengeParticipant
+
+
+def _in_organiser_group(user) -> bool:
+    return bool(
+        user
+        and user.is_authenticated
+        and user.groups.filter(name__iexact="organiser").exists()
+    )
 
 
 class IsChallengeOrganiser(permissions.BasePermission):
+    message = "Only users in the Organiser group who own this challenge can modify or delete it."
+
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
             return True
-        return obj.organiser_id == request.user.id
+        return _in_organiser_group(request.user) and obj.organiser_id == request.user.id
 
 
 class ChallengeViewSet(viewsets.ModelViewSet):
@@ -39,6 +51,8 @@ class ChallengeViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
+        if not _in_organiser_group(self.request.user):
+            raise PermissionDenied("Only users in the Organiser group can create challenges.")
         serializer.save(organiser=self.request.user)
 
     @action(detail=True, methods=["get"], url_path="leaderboard")
@@ -62,7 +76,7 @@ class ChallengeViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get"], url_path="participants")
     def participants(self, request, pk=None):
         challenge = self.get_object()
-        if challenge.organiser_id != request.user.id:
+        if not _in_organiser_group(request.user) or challenge.organiser_id != request.user.id:
             return Response(
                 {"detail": "Only the challenge organiser can view participants."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -90,7 +104,7 @@ class ChallengeViewSet(viewsets.ModelViewSet):
     )
     def remove_participant(self, request, pk=None, identifier=None):
         challenge = self.get_object()
-        if challenge.organiser_id != request.user.id:
+        if not _in_organiser_group(request.user) or challenge.organiser_id != request.user.id:
             return Response(
                 {"detail": "Only the challenge organiser can remove participants."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -127,6 +141,26 @@ class ChallengeJoinView(APIView):
         if timezone.localdate() > challenge.end_date:
             return Response({"detail": "This challenge has already ended."}, status=status.HTTP_400_BAD_REQUEST)
 
+        raw_ids = request.data.get("tracked_category_ids")
+        if raw_ids is None and request.data.get("category_id") is not None:
+            raw_ids = [request.data.get("category_id")]
+
+        raw_names = request.data.get("tracked_category_names")
+        if raw_names is None and request.data.get("category"):
+            raw_names = [request.data.get("category")]
+
+        categories_to_link = []
+        if isinstance(raw_ids, list) and raw_ids:
+            categories_to_link = list(Category.objects.filter(user=request.user, id__in=raw_ids))
+        elif isinstance(raw_names, list) and raw_names:
+            lowered = {str(n).strip().lower() for n in raw_names if str(n).strip()}
+            if lowered:
+                categories_to_link = [
+                    cat
+                    for cat in Category.objects.filter(user=request.user)
+                    if cat.name.strip().lower() in lowered
+                ]
+
         participant, created = ChallengeParticipant.objects.get_or_create(
             challenge=challenge,
             user=request.user,
@@ -134,8 +168,16 @@ class ChallengeJoinView(APIView):
         if not created:
             return Response({"detail": "You have already joined this challenge."}, status=status.HTTP_409_CONFLICT)
 
+        for cat in categories_to_link:
+            ChallengeCategory.objects.get_or_create(challenge=challenge, category=cat)
+
         return Response(
-            {"detail": "Joined challenge.", "participant_id": participant.id, "status": participant.status},
+            {
+                "detail": "Joined challenge.",
+                "participant_id": participant.id,
+                "status": participant.status,
+                "linked_category_ids": [cat.id for cat in categories_to_link],
+            },
             status=status.HTTP_201_CREATED,
         )
 

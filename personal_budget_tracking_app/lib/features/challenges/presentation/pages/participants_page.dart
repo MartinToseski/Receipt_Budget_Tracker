@@ -225,17 +225,6 @@ void _removeSelected() {
     );
   }
 
-  void _sendWarning() {
-    if (challenge?.isOrganiser != true) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Warning sent to ${selectedParticipantIds.isEmpty ? "flagged participants" : "${selectedParticipantIds.length} participant(s)"}.',
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_isLoading && challenge == null) {
@@ -486,32 +475,21 @@ const Text(
                   color: Colors.white,
                   border: Border(top: BorderSide(color: border)),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: OutlinedButton.icon(
-                          onPressed: _isRemoving ? null : _sendWarning,
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: border),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                          ),
-                          icon: const Icon(Icons.warning_amber_rounded, color: dark, size: 20),
-                          label: const Text(
-                            'Send warning',
-                            style: TextStyle(
-                              color: dark,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton.icon(
+                    onPressed: (selectedParticipantIds.isEmpty || _isRemoving)
+                        ? null
+                        : _removeSelected,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: danger,
+                      disabledBackgroundColor: danger.withValues(alpha: 0.4),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
                       ),
                     ),
-                  ],
+],
                 ),
               ),
                   ),
@@ -548,14 +526,22 @@ const SizedBox(width: 12),
                                     : 'Remove ${selectedParticipantIds.length}',
                             style: const TextStyle(
                               color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
                             ),
-                          ),
-                        ),
+                          )
+                        : const Icon(Icons.delete_outline, color: Colors.white, size: 20),
+                    label: Text(
+                      _isRemoving
+                          ? 'Removing...'
+                          : selectedParticipantIds.isEmpty
+                              ? 'Remove'
+                              : 'Remove ${selectedParticipantIds.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
           ],
