@@ -1,0 +1,354 @@
+[
+{
+  "model": "auth.user",
+  "pk": 1,
+  "fields": {
+    "password": "bcrypt$$2b$12$B7tRSSEJpgICUyWlMFDPPeIexeUXgcU3x0/49f7nv82kzFglzDMIe",
+    "last_login": null,
+    "is_superuser": false,
+    "username": "test@example.com",
+    "first_name": "test",
+    "last_name": "",
+    "email": "test@example.com",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2026-12-13T07:31:34.195Z",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "auth.user",
+  "pk": 2,
+  "fields": {
+    "password": "bcrypt$$2b$12$bklOdInH1LNm.ZGXa1isKe8Ddp3OFSGVjQL2PmI./h7wpCWz2VCzy",
+    "last_login": null,
+    "is_superuser": false,
+    "username": "organiser1@example.com",
+    "first_name": "",
+    "last_name": "",
+    "email": "organiser1@example.com",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2026-12-13T07:33:34.810Z",
+    "groups": [
+      1
+    ],
+    "user_permissions": []
+  }
+},
+{
+  "model": "api.challenge",
+  "pk": 3,
+  "fields": {
+    "organiser": 2,
+    "title": "50 grocery week",
+    "description": "These are the challenge rules.\n1. Bla bla\n2. Bla bla bla\n3. Bla bla bla bla",
+    "challenge_type": "Zero_Spend",
+    "start_date": "2026-12-13",
+    "end_date": "2026-12-21",
+    "created_date": "2026-12-13",
+    "max_budget": null,
+    "max_strikes": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "api.challenge",
+  "pk": 5,
+  "fields": {
+    "organiser": 2,
+    "title": "New budget cap challenge (coffee)",
+    "description": "This is a challenge",
+    "challenge_type": "Budget_Cap",
+    "start_date": "2026-12-14",
+    "end_date": "2026-12-17",
+    "created_date": "2026-12-14",
+    "max_budget": 60,
+    "max_strikes": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "api.challenge",
+  "pk": 6,
+  "fields": {
+    "organiser": 2,
+    "title": "New challenge",
+    "description": "This is a test challenge",
+    "challenge_type": "Budget_Cap",
+    "start_date": "2026-12-14",
+    "end_date": "2026-12-22",
+    "created_date": "2026-12-14",
+    "max_budget": 60,
+    "max_strikes": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "api.challengecategory",
+  "pk": 6,
+  "fields": {
+    "challenge": 3,
+    "category": 17
+  }
+},
+{
+  "model": "api.challengecategory",
+  "pk": 7,
+  "fields": {
+    "challenge": 3,
+    "category": 2
+  }
+},
+{
+  "model": "api.challengecategory",
+  "pk": 9,
+  "fields": {
+    "challenge": 5,
+    "category": 8
+  }
+},
+{
+  "model": "api.challengecategory",
+  "pk": 10,
+  "fields": {
+    "challenge": 6,
+    "category": 2
+  }
+},
+{
+  "model": "api.challengeparticipant",
+  "pk": 5,
+  "fields": {
+    "challenge": 3,
+    "user": 1,
+    "status": "Failed",
+    "strike_count": 3,
+    "current_spent": 65.0,
+    "joined_date": "2026-12-13"
+  }
+},
+{
+  "model": "api.challengeparticipant",
+  "pk": 7,
+  "fields": {
+    "challenge": 5,
+    "user": 1,
+    "status": "Active",
+    "strike_count": 1,
+    "current_spent": 80.0,
+    "joined_date": "2026-12-14"
+  }
+},
+{
+  "model": "api.challengeparticipant",
+  "pk": 8,
+  "fields": {
+    "challenge": 6,
+    "user": 1,
+    "status": "Active",
+    "strike_count": 0,
+    "current_spent": 10.0,
+    "joined_date": "2026-12-14"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 1,
+  "fields": {
+    "user": 1,
+    "name": "Uncategorised",
+    "icon": "inbox",
+    "isDefault": true,
+    "createdAt": "2026-12-13T07:31:34.833Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 2,
+  "fields": {
+    "user": 1,
+    "name": "Groceries",
+    "icon": "shopping_cart",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:31:34.838Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 3,
+  "fields": {
+    "user": 1,
+    "name": "Eating out",
+    "icon": "restaurant",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:31:34.838Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 4,
+  "fields": {
+    "user": 1,
+    "name": "Transport",
+    "icon": "directions_car",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:31:34.838Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 5,
+  "fields": {
+    "user": 1,
+    "name": "Housing",
+    "icon": "home",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:31:34.838Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 6,
+  "fields": {
+    "user": 1,
+    "name": "Entertainment",
+    "icon": "movie",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:31:34.838Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 7,
+  "fields": {
+    "user": 1,
+    "name": "Subscriptions",
+    "icon": "music_note",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:31:34.838Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 8,
+  "fields": {
+    "user": 1,
+    "name": "Coffee",
+    "icon": "coffee",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:31:34.838Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 9,
+  "fields": {
+    "user": 1,
+    "name": "Gifts",
+    "icon": "card_giftcard",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:31:34.838Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 10,
+  "fields": {
+    "user": 2,
+    "name": "Uncategorised",
+    "icon": "inbox",
+    "isDefault": true,
+    "createdAt": "2026-12-13T07:33:34.816Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 11,
+  "fields": {
+    "user": 2,
+    "name": "Groceries",
+    "icon": "shopping_cart",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:33:34.818Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 12,
+  "fields": {
+    "user": 2,
+    "name": "Eating out",
+    "icon": "restaurant",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:33:34.818Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 13,
+  "fields": {
+    "user": 2,
+    "name": "Transport",
+    "icon": "directions_car",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:33:34.818Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 14,
+  "fields": {
+    "user": 2,
+    "name": "Housing",
+    "icon": "home",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:33:34.818Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 15,
+  "fields": {
+    "user": 2,
+    "name": "Entertainment",
+    "icon": "movie",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:33:34.818Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 16,
+  "fields": {
+    "user": 2,
+    "name": "Subscriptions",
+    "icon": "music_note",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:33:34.818Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 17,
+  "fields": {
+    "user": 2,
+    "name": "Coffee",
+    "icon": "coffee",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:33:34.818Z"
+  }
+},
+{
+  "model": "api.category",
+  "pk": 18,
+  "fields": {
+    "user": 2,
+    "name": "Gifts",
+    "icon": "card_giftcard",
+    "isDefault": false,
+    "createdAt": "2026-12-13T07:33:34.818Z"
+  }
+}
+]
