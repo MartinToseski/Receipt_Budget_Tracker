@@ -330,7 +330,7 @@ class ExpenseFormState extends State<ExpenseForm> {
                     AppPickerField(
                       label: 'Category',
                       prefixIcon: Icons.sell_outlined,
-                      hint: _createsSchedule
+                      hint: _createsSchedule && !widget.canChangeRecurring
                           ? 'Select category'
                           : 'Assigned automatically',
                       onTap: _pickCategory,

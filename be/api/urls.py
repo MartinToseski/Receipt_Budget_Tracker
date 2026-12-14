@@ -13,7 +13,7 @@ from .views import (
     VerifyEmailView,
     ExpenseViewSet,
 )
-from .receipt_views import ReceiptDraftView, ReceiptUploadView, ReceiptSaveView
+from .receipt_views import ReceiptExpenseCreateView, ReceiptUploadView
 from .recurring_views import RecurringExpenseViewSet
 from .insights import (
     MonthlyReportViewSet,
@@ -75,14 +75,9 @@ urlpatterns = [
         name="receipt-upload",
     ),
     path(
-        "receipts/<int:receipt_id>/",
-        ReceiptDraftView.as_view(),
-        name="receipt-draft",
-    ),
-    path(
-        "receipts/<int:receipt_id>/save/",
-        ReceiptSaveView.as_view(),
-        name="receipt-save",
+        "expenses/from-receipt/",
+        ReceiptExpenseCreateView.as_view(),
+        name="receipt-expense-create",
     ),
 
     path("", include(router.urls)),

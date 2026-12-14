@@ -88,8 +88,8 @@ void main() {
       final end = body.lastIndexOf('\r\n--');
       uploads.add(Uint8List.fromList(body.substring(start, end).codeUnits));
       return http.Response(
-        '{"receipt_id":12,"error":"OCR response","can_review_manually":true}',
-        201,
+        '{"error":"OCR response","can_review_manually":true}',
+        200,
       );
     });
 
@@ -472,7 +472,7 @@ void main() {
   );
 
   testWidgets(
-    'receipt OCR retry keeps the draft and approval opens saved details',
+    'receipt OCR retries the image and approval saves only an expense',
     (tester) async {
       FlutterSecureStorage.setMockInitialValues({'auth_token': 'test-token'});
       await tester.binding.setSurfaceSize(const Size(800, 1000));
@@ -482,24 +482,23 @@ void main() {
         name: 'receipt.jpg',
       );
       var uploads = 0;
-      var retries = 0;
       Map<String, dynamic>? approval;
       final client = MockClient((request) async {
         switch ((request.method, request.url.path)) {
           case ('POST', '/api/receipts/upload/'):
             uploads++;
+            if (uploads == 1) {
+              return http.Response(
+                '{"error":"No readable text","can_review_manually":true}',
+                200,
+              );
+            }
             return http.Response(
-              '{"receipt_id":12,"error":"No readable text","can_review_manually":true}',
-              201,
-            );
-          case ('POST', '/api/receipts/12/'):
-            retries++;
-            return http.Response(
-              '{"receipt_id":12,"merchant":"Receipt Store","date":"","total":"3.00",'
+              '{"merchant":"Receipt Store","date":"","total":"3.00",'
               '"items":[{"product_name":"Milk","quantity":"1","unit_price":"2.00","total_price":"2.00"}]}',
               200,
             );
-          case ('POST', '/api/receipts/12/save/'):
+          case ('POST', '/api/expenses/from-receipt/'):
             approval = jsonDecode(request.body) as Map<String, dynamic>;
             return http.Response(
               jsonEncode({
@@ -538,8 +537,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Retry OCR'));
         await tester.pumpAndSettle();
-        expect(uploads, 1);
-        expect(retries, 1);
+        expect(uploads, 2);
         expect(find.text('Check receipt'), findsOneWidget);
         expect(find.text('Recurring expense'), findsNothing);
         expect(find.text('Select date'), findsOneWidget);
@@ -574,8 +572,10 @@ void main() {
         expect(approval?['amount'], '6.00');
         expect(approval!.containsKey('recurring'), isFalse);
         expect(approval!.containsKey('frequency'), isFalse);
+        expect(approval!.containsKey('receipt_id'), isFalse);
+        expect(approval!.containsKey('ocr_text'), isFalse);
         expect(find.byType(ExpenseDetailsPage), findsOneWidget);
-        expect(find.text('Receipt saved.'), findsOneWidget);
+        expect(find.text('Expense saved.'), findsOneWidget);
       }, () => client);
     },
   );

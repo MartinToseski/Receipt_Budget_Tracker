@@ -1,10 +1,11 @@
 import json
 import logging
 import re
+import subprocess
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from io import BytesIO
 
-import pytesseract
 from django.conf import settings
 from openai import APIStatusError, BadRequestError, OpenAI
 from PIL import Image, ImageOps
@@ -109,9 +110,9 @@ def _receipt_item(product_name, quantity, unit_price, total_price):
     }
 
 
-def run_ocr(image_path):
+def run_ocr(upload):
     try:
-        with Image.open(image_path) as source:
+        with Image.open(upload) as source:
             image = ImageOps.exif_transpose(source)
             image = image.convert("RGB")
             scale = min(2, 4096 / max(image.size))
@@ -120,12 +121,17 @@ def run_ocr(image_path):
                     (round(image.width * scale), round(image.height * scale)),
                     Image.Resampling.BICUBIC,
                 )
-            text = pytesseract.image_to_string(
-                image,
-                lang=settings.RECEIPT_OCR_LANG,
-                config="--psm 6",
-                timeout=getattr(settings, "RECEIPT_OCR_TIMEOUT", 30),
-            )
+            with BytesIO() as image_bytes:
+                image.save(image_bytes, format="PNG")
+                result = subprocess.run(
+                    ["tesseract", "stdin", "stdout", "-l", settings.RECEIPT_OCR_LANG, "--psm", "6"],
+                    input=image_bytes.getvalue(),
+                    capture_output=True,
+                    check=True,
+                    timeout=getattr(settings, "RECEIPT_OCR_TIMEOUT", 30),
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            text = result.stdout.decode("utf-8")
     except Exception as exc:
         logger.warning("Receipt OCR failed: %s", type(exc).__name__)
         raise ReceiptProcessingError(
@@ -177,18 +183,10 @@ def extract_receipt_data(ocr_text):
     api_key = getattr(settings, "RECEIPT_LLM_API_KEY", "")
     base_url = getattr(settings, "RECEIPT_LLM_BASE_URL", "")
     model = getattr(settings, "RECEIPT_LLM_MODEL", "")
-    debug_logging = settings.DEBUG and settings.RECEIPT_DEBUG_LOGGING
     ocr_input = PAYMENT_IDENTIFIER.sub("[redacted]", ocr_text)[:18000]
 
     if not (api_key and model):
         raise ReceiptProcessingError("Receipt extraction is unavailable because its LLM is not configured.")
-
-    if debug_logging:
-        logger.info(
-            "Receipt OCR text (%s, LLM input):\n%s",
-            settings.RECEIPT_OCR_LANG,
-            ocr_input,
-        )
 
     system_prompt = """
 You are an assistant that extracts structured purchase information from
@@ -316,8 +314,6 @@ the JSON object.
         choice = response.choices[0]
         finish_reason = getattr(choice, "finish_reason", None)
         content = choice.message.content
-        if debug_logging:
-            logger.info("Receipt LLM raw response:\n%s", content or "(empty)")
         content = (content or "").strip()
         fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, re.DOTALL | re.IGNORECASE)
         parsed = json.loads(fenced.group(1) if fenced else content)
@@ -403,20 +399,5 @@ the JSON object.
     return result
 
 
-def process_receipt(receipt):
-    receipt.ocr_text = run_ocr(receipt.image.path)
-    extracted = extract_receipt_data(receipt.ocr_text)
-    receipt.extracted_data = extracted
-    receipt.processing_error = ""
-    receipt.status = receipt.Status.PROCESSED
-    receipt.save(
-        update_fields=[
-            "ocr_text",
-            "extracted_data",
-            "status",
-            "processing_error",
-            "updated_at",
-        ]
-    )
-
-    return extracted
+def process_receipt(upload):
+    return extract_receipt_data(run_ocr(upload))

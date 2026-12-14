@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'expense_form.dart';
 import '../../models/expense_model.dart';
 import '../../data/expense_service.dart';
-import '../../data/receipt_service.dart';
 import '../../data/recurring_expense_service.dart';
 import '../../models/recurring_expense_model.dart';
 import 'expense_ui.dart';
@@ -18,18 +17,13 @@ class CreatedExpense {
 
 class CreateExpensePage extends StatefulWidget {
   const CreateExpensePage({super.key})
-    : receiptId = null,
-      initialMerchant = null,
+    : fromReceipt = false,
       allowRecurring = true;
 
-  const CreateExpensePage.fromScanner({
-    super.key,
-    this.receiptId,
-    this.initialMerchant,
-  }) : allowRecurring = false;
+  const CreateExpensePage.fromScanner({super.key, required this.fromReceipt})
+    : allowRecurring = false;
 
-  final int? receiptId;
-  final String? initialMerchant;
+  final bool fromReceipt;
   final bool allowRecurring;
 
   @override
@@ -49,7 +43,6 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
     });
 
     try {
-      final receiptId = widget.receiptId;
       if (widget.allowRecurring && data.recurring) {
         final schedule = await RecurringExpenseService().create(
           RecurringExpenseRecord(
@@ -75,22 +68,11 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
         currency: data.currency,
         date: data.date,
         category: data.category,
+        source: widget.fromReceipt ? 'receipt' : 'manual',
         items: data.items.map((item) => item.toRecord()).toList(),
       );
 
-      final saved = receiptId == null
-          ? await ExpenseService().createExpense(expense)
-          : ExpenseRecord.fromJson(
-              await ReceiptService().saveReceipt(
-                receiptId: receiptId,
-                merchant: expense.merchant,
-                date: expense.toJson()['date'] as String,
-                amount: expense.amount,
-                currency: expense.currency,
-                category: expense.category,
-                items: expense.items.map((item) => item.toJson()).toList(),
-              ),
-            );
+      final saved = await ExpenseService().createExpense(expense);
 
       if (!mounted) return;
 
@@ -116,7 +98,7 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
       child: Scaffold(
         appBar: expenseAppBar(
           title: Text(
-            widget.receiptId == null ? 'New expense' : 'Enter receipt manually',
+            widget.fromReceipt ? 'Enter receipt manually' : 'New expense',
           ),
           actions: [
             SaveTextButton(
@@ -131,9 +113,8 @@ class _CreateExpensePageState extends State<CreateExpensePage> {
         body: SafeArea(
           child: ExpenseForm(
             key: _formKey,
-            initialMerchant: widget.initialMerchant,
-            calculateAmountFromItems: widget.receiptId == null,
-            requiresPricedItems: widget.receiptId != null,
+            calculateAmountFromItems: !widget.fromReceipt,
+            requiresPricedItems: widget.fromReceipt,
             canChangeRecurring: widget.allowRecurring,
             showRecurringFrequency: widget.allowRecurring,
             createScheduleOnly: widget.allowRecurring,

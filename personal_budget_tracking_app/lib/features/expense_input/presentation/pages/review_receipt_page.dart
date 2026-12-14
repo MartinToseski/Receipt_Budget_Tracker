@@ -5,12 +5,12 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_text_field.dart';
-import '../../data/receipt_service.dart';
+import '../../data/expense_service.dart';
 import '../../models/expense_model.dart';
 import 'expense_ui.dart';
 
-class _ReceiptDraftItem {
-  _ReceiptDraftItem({
+class _ReceiptReviewItem {
+  _ReceiptReviewItem({
     required String productName,
     required String quantity,
     required String unitPrice,
@@ -26,7 +26,7 @@ class _ReceiptDraftItem {
   final TextEditingController unitPrice;
   final TextEditingController totalPrice;
 
-  factory _ReceiptDraftItem.fromJson(Map<String, dynamic> json) {
+  factory _ReceiptReviewItem.fromJson(Map<String, dynamic> json) {
     final quantity = json['quantity']?.toString() ?? '1';
     var unitPrice = json['unit_price']?.toString() ?? '';
     final count = _parseNumber(quantity);
@@ -37,7 +37,7 @@ class _ReceiptDraftItem {
         unitPrice = impliedPrice;
       }
     }
-    return _ReceiptDraftItem(
+    return _ReceiptReviewItem(
       productName: json['product_name']?.toString() ?? '',
       quantity: quantity,
       unitPrice: unitPrice,
@@ -58,16 +58,6 @@ class _ReceiptDraftItem {
 
   void updateLineTotal() {
     totalPrice.text = lineTotal?.toStringAsFixed(2) ?? '';
-  }
-
-  Map<String, dynamic> toJson() {
-    return {
-      'product_name': productName.text.trim(),
-      'quantity': _parseNumber(quantity.text)?.toString(),
-      'unit_price': _parseNumber(unitPrice.text)?.toString(),
-      'total_price': lineTotal?.toStringAsFixed(2),
-      'category': '',
-    };
   }
 }
 
@@ -94,7 +84,7 @@ class ReviewReceiptPage extends StatefulWidget {
 }
 
 class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
-  final ReceiptService _receiptService = ReceiptService();
+  final ExpenseService _expenseService = ExpenseService();
 
   late final TextEditingController _merchantController;
   late final double? _printedTotal;
@@ -102,8 +92,7 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
   late final TextEditingController _currencyController;
   Future<Uint8List>? _imageBytes;
 
-  late final int? _receiptId;
-  late final List<_ReceiptDraftItem> _items;
+  late final List<_ReceiptReviewItem> _items;
   late final List<String> _warnings;
 
   bool _isSaving = false;
@@ -122,8 +111,6 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
       text: isCurrencyCode(extractedCurrency) ? extractedCurrency : 'EUR',
     )..addListener(_refreshSummary);
 
-    _receiptId = int.tryParse(data['receipt_id']?.toString() ?? '');
-
     _merchantController = TextEditingController(
       text: data['merchant']?.toString() ?? '',
     );
@@ -139,7 +126,8 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
     _items = rawItems
         .whereType<Map>()
         .map(
-          (item) => _ReceiptDraftItem.fromJson(Map<String, dynamic>.from(item)),
+          (item) =>
+              _ReceiptReviewItem.fromJson(Map<String, dynamic>.from(item)),
         )
         .toList();
 
@@ -156,7 +144,7 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
     }
   }
 
-  void _attachItemListeners(_ReceiptDraftItem item) {
+  void _attachItemListeners(_ReceiptReviewItem item) {
     item.totalPrice.addListener(_refreshSummary);
   }
 
@@ -204,7 +192,7 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
   }
 
   void _addItem() {
-    final item = _ReceiptDraftItem(
+    final item = _ReceiptReviewItem(
       productName: '',
       quantity: '1',
       unitPrice: '',
@@ -226,11 +214,6 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
 
   Future<void> _save() async {
     if (_isSaving) return;
-
-    if (_receiptId == null) {
-      _showError('Receipt identifier is missing. Upload the image again.');
-      return;
-    }
 
     final merchant = _merchantController.text.trim();
     final date = DateTime.tryParse(_dateController.text.trim());
@@ -256,7 +239,7 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
       return;
     }
 
-    final itemData = <Map<String, dynamic>>[];
+    final itemData = <ExpenseItemRecord>[];
 
     for (final item in _items) {
       final name = item.productName.text.trim();
@@ -285,7 +268,14 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
         return;
       }
 
-      itemData.add(item.toJson());
+      itemData.add(
+        ExpenseItemRecord(
+          productName: name,
+          quantity: quantity,
+          unitPrice: unitPrice,
+          totalPrice: totalPrice,
+        ),
+      );
     }
 
     if (!amount.isFinite || amount <= 0) {
@@ -296,22 +286,25 @@ class _ReviewReceiptPageState extends State<ReviewReceiptPage> {
     setState(() => _isSaving = true);
 
     try {
-      final saved = await _receiptService.saveReceipt(
-        receiptId: _receiptId,
-        merchant: merchant,
-        date: _dateController.text.trim(),
-        amount: amount,
-        currency: _currency,
-        category: _category ?? '',
-        items: itemData,
+      final saved = await _expenseService.createExpense(
+        ExpenseRecord(
+          id: null,
+          merchant: merchant,
+          date: date,
+          amount: amount,
+          currency: _currency,
+          category: _category ?? '',
+          items: itemData,
+          source: 'receipt',
+        ),
       );
 
       if (!mounted) return;
 
-      Navigator.pop(context, ExpenseRecord.fromJson(saved));
+      Navigator.pop(context, saved);
     } catch (error) {
       if (mounted) {
-        _showError('Could not save receipt: $error');
+        _showError('Could not save expense: $error');
       }
     } finally {
       if (mounted) {

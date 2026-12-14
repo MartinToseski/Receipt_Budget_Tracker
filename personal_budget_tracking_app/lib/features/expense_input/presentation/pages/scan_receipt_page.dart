@@ -10,11 +10,7 @@ import 'receipt_crop_page.dart';
 import 'review_receipt_page.dart';
 
 class ScanReceiptPage extends StatefulWidget {
-  const ScanReceiptPage({
-    super.key,
-    this.onCategorised,
-    this.pickImage,
-  });
+  const ScanReceiptPage({super.key, this.onCategorised, this.pickImage});
 
   final VoidCallback? onCategorised;
   final Future<XFile?> Function(ImageSource)? pickImage;
@@ -29,10 +25,7 @@ class _ScanReceiptPageState extends State<ScanReceiptPage> {
 
   bool _isProcessing = false;
   XFile? _image;
-  Map<String, dynamic>? _draft;
   String? _error;
-
-  int? get _draftId => _draft?['receipt_id'] as int?;
 
   Future<void> _run(Future<void> Function() action) async {
     if (_isProcessing) return;
@@ -57,10 +50,8 @@ class _ScanReceiptPageState extends State<ScanReceiptPage> {
     final saved = await Navigator.push<CreatedExpense>(
       context,
       MaterialPageRoute(
-        builder: (_) => CreateExpensePage.fromScanner(
-          receiptId: _draftId,
-          initialMerchant: _draft?['merchant']?.toString(),
-        ),
+        builder: (_) =>
+            CreateExpensePage.fromScanner(fromReceipt: _image != null),
       ),
     );
     if (saved == null || !mounted) return;
@@ -84,48 +75,37 @@ class _ScanReceiptPageState extends State<ScanReceiptPage> {
     );
     if (selected == null || !mounted) return;
     _image = selected;
-    await _reviewResult(await _receiptService.uploadImage(selected));
+    await _scanImage(selected);
   });
 
-  Future<void> _retryDraft() => _run(() async {
-    await _reviewResult(await _receiptService.retryDraft(_draftId!));
-  });
+  Future<void> _retryImage(XFile image) => _run(() => _scanImage(image));
 
-  Future<void> _reviewResult(Map<String, dynamic> result) async {
+  Future<void> _scanImage(XFile image) async {
+    final result = await _receiptService.uploadImage(image);
     if (!mounted) return;
-    setState(() => _draft = result);
-
-    if (result['can_review_manually'] == true) return;
+    if (result['can_review_manually'] == true) {
+      setState(() => _error = result['error']?.toString());
+      return;
+    }
 
     final saved = await Navigator.push<ExpenseRecord>(
       context,
       MaterialPageRoute(
-        builder: (_) => ReviewReceiptPage(receiptData: result, image: _image),
+        builder: (_) => ReviewReceiptPage(receiptData: result, image: image),
       ),
     );
     if (!mounted) return;
     if (saved == null) {
-      await _discardAndClose();
+      Navigator.pop(context, false);
     } else {
       await _showSavedExpense(saved);
     }
   }
 
-  Future<void> _discardAndClose() async {
-    final id = _draftId;
-    if (id != null) await _receiptService.discardDraft(id);
-    if (mounted) Navigator.pop(context, false);
-  }
-
   Future<void> _showSavedExpense(ExpenseRecord expense) async {
-    setState(() => _draft = null);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          expense.source == 'receipt' ? 'Receipt saved.' : 'Expense saved.',
-        ),
-      ),
-    );
+    _image = null;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Expense saved.')));
     await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -141,12 +121,9 @@ class _ScanReceiptPageState extends State<ScanReceiptPage> {
 
   @override
   Widget build(BuildContext context) {
-    final error = _error ?? _draft?['error']?.toString();
+    final error = _error;
     return PopScope<bool>(
-      canPop: !_isProcessing && _draftId == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && !_isProcessing) _run(_discardAndClose);
-      },
+      canPop: !_isProcessing,
       child: Scaffold(
         backgroundColor: const Color(0xFF16201C),
         appBar: AppBar(
@@ -214,41 +191,39 @@ class _ScanReceiptPageState extends State<ScanReceiptPage> {
                         style: TextStyle(color: Colors.white70),
                       ),
                     ] else ...[
-                      if (_draftId != null)
+                      if (_image case final image?)
                         FilledButton.icon(
-                          onPressed: _retryDraft,
+                          onPressed: () => _retryImage(image),
                           icon: const Icon(Icons.refresh),
                           label: const Text('Retry OCR'),
-                        )
-                      else ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            onPressed: () => _selectImage(ImageSource.camera),
-                            icon: const Icon(Icons.camera_alt_outlined),
-                            label: const Text('Take photo'),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF4FD1A1),
-                              foregroundColor: const Color(0xFF16201C),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                            ),
+                        ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () => _selectImage(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt_outlined),
+                          label: const Text('Take photo'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF4FD1A1),
+                            foregroundColor: const Color(0xFF16201C),
+                            padding: const EdgeInsets.symmetric(vertical: 16),
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: () => _selectImage(ImageSource.gallery),
-                            icon: const Icon(Icons.image_outlined),
-                            label: const Text('Choose from gallery'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white54),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                            ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => _selectImage(ImageSource.gallery),
+                          icon: const Icon(Icons.image_outlined),
+                          label: const Text('Choose from gallery'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white54),
+                            padding: const EdgeInsets.symmetric(vertical: 16),
                           ),
                         ),
-                      ],
+                      ),
                       TextButton(
                         onPressed: _openManualExpense,
                         style: TextButton.styleFrom(
@@ -257,7 +232,7 @@ class _ScanReceiptPageState extends State<ScanReceiptPage> {
                         child: const Text('Add expense manually'),
                       ),
                       TextButton(
-                        onPressed: () => _run(_discardAndClose),
+                        onPressed: () => Navigator.pop(context, false),
                         style: TextButton.styleFrom(
                           foregroundColor: const Color(0xFFFF9F9F),
                         ),

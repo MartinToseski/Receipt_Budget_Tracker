@@ -216,11 +216,15 @@ class ExpenseSerializer(serializers.ModelSerializer):
         return fields
 
     def validate(self, attrs):
-        expense_date = attrs.get("date", getattr(self.instance, "date", None))
-        recurring = attrs.get("recurring", getattr(self.instance, "recurring", False))
-        if recurring and expense_date is not None and (
-            self.instance is None or not self.instance.recurring
-        ):
+        if self.instance is not None:
+            if attrs.get("recurring", self.instance.recurring) != self.instance.recurring:
+                raise serializers.ValidationError(
+                    {"recurring": "Manage recurrence on the recurring expense schedule."}
+                )
+            return attrs
+
+        expense_date = attrs.get("date")
+        if attrs.get("recurring") and expense_date is not None:
             frequency = attrs.get("frequency", RecurringExpense.Frequency.MONTHLY)
             try:
                 next_occurrence(expense_date, frequency, expense_date)
@@ -309,17 +313,17 @@ class ExpenseSerializer(serializers.ModelSerializer):
             next_due_date=next_occurrence(expense.date, frequency, expense.date),
         )
         RecurringExpenseOccurrence.objects.create(
-            recurring_expense=schedule, expense=expense, due_date=expense.date
+            recurring_expense=schedule, due_date=expense.date
         )
 
     @transaction.atomic
     def update(self, instance, validated_data):
         items_data = validated_data.pop("items", None)
-        frequency = validated_data.pop("frequency", RecurringExpense.Frequency.MONTHLY)
+        validated_data.pop("frequency", None)
+        validated_data.pop("recurring", None)
         instance = Expense.objects.select_for_update().filter(pk=instance.pk).first()
         if instance is None:
             raise NotFound()
-        was_recurring = instance.recurring
 
         if items_data is not None:
             existing_items = {item.pk: item for item in instance.items.all()}
@@ -346,11 +350,5 @@ class ExpenseSerializer(serializers.ModelSerializer):
                     for field, value in item_data.items():
                         setattr(item, field, value)
                     item.save(update_fields=list(item_data))
-
-        if instance.source != Expense.Source.RECURRING and instance.recurring != was_recurring:
-            if instance.recurring:
-                self._create_schedule(instance, frequency)
-            else:
-                RecurringExpense.objects.filter(occurrences__expense=instance).delete()
 
         return instance

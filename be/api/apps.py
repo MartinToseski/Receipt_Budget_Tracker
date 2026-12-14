@@ -6,4 +6,3 @@ class ApiConfig(AppConfig):
 
     def ready(self):
         from .categorisation import signals  # noqa: F401
-        from .receipts import signals as receipt_signals  # noqa: F401

@@ -1,7 +1,8 @@
 from decimal import Decimal, InvalidOperation
 
-from django.db import transaction
-from django.shortcuts import get_object_or_404
+from django.core.files.uploadhandler import MemoryFileUploadHandler
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from PIL import Image
 from rest_framework import serializers, status
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
@@ -9,7 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Expense, Receipt
+from .models import Expense
 from .serializers import ExpenseItemSerializer, ExpenseSerializer
 from .receipts.service import process_receipt, ReceiptProcessingError
 
@@ -18,10 +19,19 @@ MAX_RECEIPT_BYTES = 10 * 1024 * 1024
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 
-def validate_receipt_image(upload):
-    if upload.size > MAX_RECEIPT_BYTES:
-        return "Image must be 10 MB or smaller."
+class ReceiptUploadHandler(MemoryFileUploadHandler):
+    def handle_raw_input(self, input_data, META, content_length, boundary, encoding=None):
+        self.activated = True
+        self.bytes_received = 0
 
+    def receive_data_chunk(self, raw_data, start):
+        self.bytes_received += len(raw_data)
+        if self.bytes_received > MAX_RECEIPT_BYTES:
+            raise serializers.ValidationError({"image": ["Image must be 10 MB or smaller."]})
+        return super().receive_data_chunk(raw_data, start)
+
+
+def validate_receipt_image(upload):
     try:
         upload.seek(0)
         with Image.open(upload) as image:
@@ -69,35 +79,21 @@ class ReceiptExpenseSerializer(ExpenseSerializer):
     receipt_amount_from_items = True
     items = ReceiptItemSerializer(many=True, required=False, max_length=200)
 
+    def validate(self, attrs):
+        if attrs.get("recurring") or "frequency" in attrs:
+            raise serializers.ValidationError(
+                {"recurring": "Receipt expenses cannot be recurring."}
+            )
+        return super().validate(attrs)
 
-def process_receipt_draft(receipt):
-    try:
-        extracted = process_receipt(receipt)
-    except ReceiptProcessingError as exc:
-        receipt.status = Receipt.Status.FAILED
-        receipt.processing_error = str(exc)[:500]
-        receipt.extracted_data = {}
-        receipt.save(
-            update_fields=["status", "processing_error", "ocr_text", "extracted_data", "updated_at"]
-        )
-        extracted = {}
-
-    data = {"receipt_id": receipt.pk, "status": receipt.status, **extracted}
-    if receipt.status == Receipt.Status.FAILED:
-        data.update(error=receipt.processing_error, can_review_manually=True)
-    return data
-
-
-def saved_receipt_response():
-    return Response(
-        {"detail": "This receipt has already been saved."},
-        status=status.HTTP_409_CONFLICT,
-    )
-
-
+@method_decorator(never_cache, name="dispatch")
 class ReceiptUploadView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
+
+    def initialize_request(self, request, *args, **kwargs):
+        request.upload_handlers = [ReceiptUploadHandler(request)]
+        return super().initialize_request(request, *args, **kwargs)
 
     def post(self, request):
         upload = request.FILES.get("image")
@@ -115,59 +111,21 @@ class ReceiptUploadView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        receipt = Receipt.objects.create(
-            user=request.user,
-            image=upload,
-        )
-
-        return Response(process_receipt_draft(receipt), status=status.HTTP_201_CREATED)
-
-
-class ReceiptDraftView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    def get_draft(self, request, receipt_id):
-        return get_object_or_404(
-            Receipt.objects.select_for_update(), pk=receipt_id, user=request.user
-        )
-
-    @transaction.atomic
-    def post(self, request, receipt_id):
-        receipt = self.get_draft(request, receipt_id)
-        if receipt.expense_id is not None or receipt.status == Receipt.Status.SAVED:
-            return saved_receipt_response()
-        return Response(process_receipt_draft(receipt))
-
-    @transaction.atomic
-    def delete(self, request, receipt_id):
-        receipt = self.get_draft(request, receipt_id)
-        if receipt.expense_id is not None or receipt.status == Receipt.Status.SAVED:
-            return saved_receipt_response()
-        receipt.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        try:
+            extracted = process_receipt(upload)
+        except ReceiptProcessingError as exc:
+            return Response({
+                "status": "failed", "error": str(exc), "can_review_manually": True,
+            })
+        return Response({**extracted, "status": "processed"})
 
 
-class ReceiptSaveView(APIView):
+class ReceiptExpenseCreateView(APIView):
     permission_classes = [IsAuthenticated]
     parser_classes = [JSONParser]
 
-    @transaction.atomic
-    def post(self, request, receipt_id):
-        receipt = get_object_or_404(
-            Receipt.objects.select_for_update(),
-            pk=receipt_id,
-            user=request.user,
-        )
-
-        if receipt.expense_id is not None or receipt.status == Receipt.Status.SAVED:
-            return saved_receipt_response()
-
+    def post(self, request):
         serializer = ReceiptExpenseSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        expense = serializer.save(user=request.user, source=Expense.Source.RECEIPT)
-
-        receipt.expense = expense
-        receipt.status = Receipt.Status.SAVED
-        receipt.save(update_fields=["expense", "status", "updated_at"])
-
+        serializer.save(user=request.user, source=Expense.Source.RECEIPT)
         return Response(serializer.data, status=status.HTTP_201_CREATED)

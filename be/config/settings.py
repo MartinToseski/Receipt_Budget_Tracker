@@ -204,7 +204,6 @@ CATEGORISATION_RUN_INLINE = os.environ.get('CATEGORISATION_RUN_INLINE', '').lowe
 
 # Tesseract runs locally. Receipt extraction uses the shared LLM by default.
 RECEIPT_OCR_LANG = os.environ.get('RECEIPT_OCR_LANG', 'lit+eng')
-RECEIPT_DEBUG_LOGGING = os.environ.get('RECEIPT_DEBUG_LOGGING', '').lower() in ('1', 'true', 'yes')
 RECEIPT_LLM_BASE_URL = os.environ.get('RECEIPT_LLM_BASE_URL') or LLM_BASE_URL
 RECEIPT_LLM_API_KEY = os.environ.get('RECEIPT_LLM_API_KEY') or LLM_API_KEY
 RECEIPT_LLM_MODEL = os.environ.get('RECEIPT_LLM_MODEL') or LLM_MODEL

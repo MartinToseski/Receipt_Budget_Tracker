@@ -64,11 +64,12 @@ def generate_due_expenses(today=None):
             while recurring.next_due_date <= today:
                 due_date = recurring.next_due_date
 
-                if not RecurringExpenseOccurrence.objects.filter(
+                _, created = RecurringExpenseOccurrence.objects.get_or_create(
                     recurring_expense=recurring,
                     due_date=due_date,
-                ).exists():
-                    expense = Expense.objects.create(
+                )
+                if created:
+                    Expense.objects.create(
                         user=recurring.user,
                         merchant=recurring.name,
                         amount=recurring.amount,
@@ -79,11 +80,6 @@ def generate_due_expenses(today=None):
                         source=Expense.Source.RECURRING,
                     )
 
-                    RecurringExpenseOccurrence.objects.create(
-                        recurring_expense=recurring,
-                        expense=expense,
-                        due_date=due_date,
-                    )
                     generated_count += 1
 
                 recurring.next_due_date = next_occurrence(
