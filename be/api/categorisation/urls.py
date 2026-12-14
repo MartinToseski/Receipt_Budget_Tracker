@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from .challenge_views import ChallengeJoinView, ChallengeViewSet, ChallengeWithdrawView
+from api.challenges.challenge_views import ChallengeJoinView, ChallengeViewSet, ChallengeWithdrawView
 from .views import CategoryController, ExpenseCategoryController
 
 router = SimpleRouter()
