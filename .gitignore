@@ -60,3 +60,6 @@ be/**/*.pyc
 # Saved OCR and Receipts
 /be/media/receipts/
 /be/receipts/
+.neon
+.env.local
+/be/staticfiles/

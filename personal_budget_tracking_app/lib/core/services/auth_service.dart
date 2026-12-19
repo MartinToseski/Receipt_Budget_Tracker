@@ -206,10 +206,12 @@ class AuthService {
     required String email,
     required String password,
   }) async {
+    final uri = _endpoint('/api/login/');
+    final timeout = Duration(seconds: uri.host.endsWith('.onrender.com') ? 90 : 15);
     try {
       final response = await http
           .post(
-            _endpoint('/api/login/'),
+            uri,
             headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
@@ -219,7 +221,7 @@ class AuthService {
               'password': password,
             }),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(timeout);
 
       final data = _decodeResponse(response);
 

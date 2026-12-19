@@ -1,0 +1,11 @@
+**
+!requirements.txt
+!be/
+!be/**
+be/**/.env*
+be/**/__pycache__/
+be/**/*.pyc
+be/**/*.sqlite3*
+be/media/
+be/receipts/
+be/staticfiles/

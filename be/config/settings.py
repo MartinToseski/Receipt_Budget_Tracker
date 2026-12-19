@@ -12,7 +12,11 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
-from dotenv import load_dotenv
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import dotenv_values, load_dotenv
+from psycopg import ProgrammingError
+from psycopg.conninfo import conninfo_to_dict
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -89,34 +93,45 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': os.environ.get(
-            'DB_ENGINE',
-            'django.db.backends.postgresql',
-        ),
-        'NAME': os.environ.get(
-            'DB_NAME',
-            'budget_tracker'
-        ),
-        'USER': os.environ.get(
-            'DB_USER',
-            'budget_user'
-        ),
-        'PASSWORD': os.environ.get(
-            'DB_PASSWORD',
-            os.environ['DB_PASSWORD']
-        ),
-        'HOST': os.environ.get(
-            'DB_HOST',
-            '127.0.0.1'
-        ),
-        'PORT': os.environ.get(
-            'DB_PORT',
-            '5432'
-        ),
+database_url = os.environ.get('DATABASE_URL')
+if database_url is None:
+    # Neon CLI keeps the linked branch's credentials in the repository root.
+    database_url = dotenv_values(BASE_DIR.parent / '.env.local').get('DATABASE_URL')
+
+if database_url:
+    try:
+        connection_options = conninfo_to_dict(database_url)
+    except ProgrammingError:
+        raise ImproperlyConfigured('DATABASE_URL must be a valid PostgreSQL connection string.') from None
+
+    database_name = connection_options.pop('dbname', '')
+    database_host = connection_options.pop('host', '')
+    if not database_name:
+        raise ImproperlyConfigured('DATABASE_URL must include a PostgreSQL database name.')
+
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': database_name,
+            'USER': connection_options.pop('user', ''),
+            'PASSWORD': connection_options.pop('password', ''),
+            'HOST': database_host,
+            'PORT': connection_options.pop('port', ''),
+            'OPTIONS': connection_options,
+            'DISABLE_SERVER_SIDE_CURSORS': '-pooler.' in database_host,
+        },
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': os.environ.get('DB_ENGINE', 'django.db.backends.postgresql'),
+            'NAME': os.environ.get('DB_NAME', 'budget_tracker'),
+            'USER': os.environ.get('DB_USER', 'budget_user'),
+            'PASSWORD': os.environ.get('DB_PASSWORD', ''),
+            'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
+            'PORT': os.environ.get('DB_PORT', '5432'),
+        },
+    }
 
 
 # Password validation
