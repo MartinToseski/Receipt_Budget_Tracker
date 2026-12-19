@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -477,10 +476,16 @@ void main() {
       FlutterSecureStorage.setMockInitialValues({'auth_token': 'test-token'});
       await tester.binding.setSurfaceSize(const Size(800, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final fixture = XFile.fromData(
-        File('../test_receipt.jpg').readAsBytesSync(),
-        name: 'receipt.jpg',
-      );
+      final fixture = (await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(Colors.white, BlendMode.src);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(80, 120);
+        final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+        image.dispose();
+        picture.dispose();
+        return XFile.fromData(bytes.buffer.asUint8List(), name: 'receipt.png');
+      }))!;
       var uploads = 0;
       Map<String, dynamic>? approval;
       final client = MockClient((request) async {
