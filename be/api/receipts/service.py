@@ -6,6 +6,7 @@ import subprocess
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from openai import APIStatusError, BadRequestError, OpenAI
@@ -13,6 +14,41 @@ from PIL import Image, ImageOps
 
 logger = logging.getLogger(__name__)
 OCR_MAX_IMAGE_EDGE = 2400
+
+RECEIPT_ITEM_PROPERTIES = {
+    "product_name": {"type": "string"},
+    "quantity": {"type": "string"},
+    "unit_price": {"type": ["string", "null"]},
+    "total_price": {"type": ["string", "null"]},
+}
+RECEIPT_PROPERTIES = {
+    "merchant": {"type": "string"},
+    "date": {"type": "string"},
+    "currency": {"type": "string"},
+    "items": {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": RECEIPT_ITEM_PROPERTIES,
+            "required": list(RECEIPT_ITEM_PROPERTIES),
+            "additionalProperties": False,
+        },
+    },
+    "warnings": {"type": "array", "items": {"type": "string"}},
+}
+GROQ_RECEIPT_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "receipt_extraction",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": RECEIPT_PROPERTIES,
+            "required": list(RECEIPT_PROPERTIES),
+            "additionalProperties": False,
+        },
+    },
+}
 
 PAYMENT_IDENTIFIER = re.compile(
     r"(?<!\d)\d{4,8}\s*[*•xX]{3,}\s*\d{4}(?!\d)|"
@@ -176,7 +212,7 @@ def _provider_error_reason(error):
             return "provider location restriction"
         if "context length" in message or "input token count" in message:
             return "input size"
-        if parameter == "response_format" or any(
+        if detail.get("code") == "json_validate_failed" or parameter == "response_format" or any(
             name in message for name in ("response_format", "response_mime_type", "json mode")
         ):
             return "JSON response format"
@@ -302,14 +338,21 @@ the JSON object.
                 },
             ],
         )
+        use_groq_schema = urlsplit(base_url or "").hostname == "api.groq.com" and model in (
+            "openai/gpt-oss-20b", "openai/gpt-oss-120b",
+        )
+        response_format = {"type": "json_object"}
+        if use_groq_schema:
+            response_format = GROQ_RECEIPT_RESPONSE_FORMAT
+            request.update(reasoning_effort="low", max_completion_tokens=6144)
 
         try:
             response = client.chat.completions.create(
-                **request, response_format={"type": "json_object"},
+                **request, response_format=response_format,
             )
         except BadRequestError as exc:
             reason = _provider_error_reason(exc)
-            if reason not in (
+            if use_groq_schema or reason not in (
                 "JSON response format", "INVALID_ARGUMENT", "unspecified provider error",
             ):
                 raise
@@ -321,6 +364,8 @@ the JSON object.
 
         choice = response.choices[0]
         finish_reason = getattr(choice, "finish_reason", None)
+        if use_groq_schema and finish_reason == "length":
+            raise ValueError("Groq reached the receipt output limit")
         content = choice.message.content
         content = (content or "").strip()
         fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, re.DOTALL | re.IGNORECASE)
@@ -339,6 +384,10 @@ the JSON object.
                 "Receipt LLM extraction failed (%s, finish_reason=%s).",
                 type(exc).__name__, finish_reason or "unavailable",
             )
+        if finish_reason == "length":
+            raise ReceiptProcessingError(
+                "Receipt extraction was cut short. Try cropping to the purchased items or enter them manually."
+            ) from exc
         raise ReceiptProcessingError(
             "The receipt extraction service could not process this receipt. Retry extraction."
         ) from exc

@@ -259,6 +259,32 @@ class ExpenseReceiptTests(APITestCase):
             self.assertEqual(upload["status"], "failed")
             self.assertIn("JSONDecodeError, finish_reason=length", logs.output[0])
 
+    def test_groq_gpt_oss_uses_strict_schema_and_rejects_truncated_receipts(self):
+        with self.settings(
+            RECEIPT_LLM_API_KEY="test",
+            RECEIPT_LLM_BASE_URL="https://api.groq.com/openai/v1",
+            RECEIPT_LLM_MODEL="openai/gpt-oss-20b",
+        ), patch("api.receipts.service.OpenAI") as provider:
+            create = provider.return_value.chat.completions.create
+            create.return_value.choices = [SimpleNamespace(
+                finish_reason="stop",
+                message=SimpleNamespace(content='{"items":[{"product_name":"Milk","total_price":"2.50"}]}'),
+            )]
+            self.assertEqual(self.upload_receipt()["items"][0]["product_name"], "Milk")
+            request = create.call_args.kwargs
+            self.assertEqual(request["reasoning_effort"], "low")
+            self.assertEqual(request["max_completion_tokens"], 6144)
+            response_format = request["response_format"]
+            self.assertEqual(response_format["type"], "json_schema")
+            self.assertTrue(response_format["json_schema"]["strict"])
+
+            create.return_value.choices[0].finish_reason = "length"
+            with self.assertLogs("api.receipts.service", level="WARNING"):
+                upload = self.upload_receipt()
+            self.assertEqual(upload["status"], "failed")
+            self.assertIn("cut short", upload["error"])
+            self.assertNotIn("items", upload)
+
     def test_recorded_expense_cannot_create_a_recurring_schedule(self):
         url = reverse("expense-list")
         payload = {"merchant": "Hosting", "date": "2028-01-31", "amount": "12.00"}
