@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 import re
 import subprocess
 from datetime import date, datetime
@@ -11,6 +12,7 @@ from openai import APIStatusError, BadRequestError, OpenAI
 from PIL import Image, ImageOps
 
 logger = logging.getLogger(__name__)
+OCR_MAX_IMAGE_EDGE = 2400
 
 PAYMENT_IDENTIFIER = re.compile(
     r"(?<!\d)\d{4,8}\s*[*•xX]{3,}\s*\d{4}(?!\d)|"
@@ -112,25 +114,32 @@ def _receipt_item(product_name, quantity, unit_price, total_price):
 def run_ocr(upload):
     try:
         with Image.open(upload) as source:
-            image = ImageOps.exif_transpose(source)
-            image = image.convert("RGB")
-            scale = min(2, 4096 / max(image.size))
-            if scale > 1:
+            image = ImageOps.exif_transpose(source).convert("L")
+            scale = min(2, OCR_MAX_IMAGE_EDGE / max(image.size))
+            if scale != 1:
                 image = image.resize(
-                    (round(image.width * scale), round(image.height * scale)),
+                    (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
                     Image.Resampling.BICUBIC,
                 )
+            ocr_environment = os.environ.copy()
+            ocr_environment.setdefault("OMP_THREAD_LIMIT", "1")
             with BytesIO() as image_bytes:
                 image.save(image_bytes, format="PNG")
                 result = subprocess.run(
                     ["tesseract", "stdin", "stdout", "-l", settings.RECEIPT_OCR_LANG, "--psm", "6"],
                     input=image_bytes.getvalue(),
+                    env=ocr_environment,
                     capture_output=True,
                     check=True,
                     timeout=getattr(settings, "RECEIPT_OCR_TIMEOUT", 30),
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
             text = result.stdout.decode("utf-8")
+    except subprocess.TimeoutExpired as exc:
+        logger.warning("Receipt OCR failed: TimeoutExpired")
+        raise ReceiptProcessingError(
+            "Receipt scanning timed out. Try cropping the photo closer to the receipt."
+        ) from exc
     except Exception as exc:
         logger.warning("Receipt OCR failed: %s", type(exc).__name__)
         raise ReceiptProcessingError(

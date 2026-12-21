@@ -1,4 +1,6 @@
 import json
+import os
+import subprocess
 from datetime import date, timedelta
 from decimal import Decimal
 from io import BytesIO
@@ -9,6 +11,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import InMemoryUploadedFile, SimpleUploadedFile
+from django.test import SimpleTestCase
 from django.urls import reverse
 from django.utils import timezone
 from openai import BadRequestError
@@ -17,8 +20,37 @@ from rest_framework.test import APITestCase
 
 from .categorisation.service import get_default_category
 from .models import Category, Expense, ExpenseItem, RecurringExpense, RecurringExpenseOccurrence
-from .receipts.service import ReceiptProcessingError
+from .receipts.service import ReceiptProcessingError, run_ocr
 from .recurring import generate_due_expenses
+
+
+class ReceiptOcrTests(SimpleTestCase):
+    def test_large_photo_is_downscaled_and_tesseract_defaults_to_one_thread(self):
+        image = BytesIO()
+        Image.new("RGB", (2000, 4000), "white").save(image, format="PNG")
+        image.seek(0)
+        with patch.dict(os.environ):
+            os.environ.pop("OMP_THREAD_LIMIT", None)
+            with patch("api.receipts.service.subprocess.run") as tesseract:
+                tesseract.return_value.stdout = b"Milk 2.00"
+                self.assertEqual(run_ocr(image), "Milk 2.00")
+
+        options = tesseract.call_args.kwargs
+        self.assertEqual(options["env"]["OMP_THREAD_LIMIT"], "1")
+        with Image.open(BytesIO(options["input"])) as ocr_image:
+            self.assertEqual(ocr_image.size, (1200, 2400))
+            self.assertEqual(ocr_image.mode, "L")
+
+    def test_timeout_is_reported_as_a_timeout(self):
+        image = BytesIO()
+        Image.new("RGB", (8, 8), "white").save(image, format="PNG")
+        image.seek(0)
+        with (
+            patch("api.receipts.service.subprocess.run", side_effect=subprocess.TimeoutExpired("tesseract", 30)),
+            self.assertLogs("api.receipts.service", level="WARNING"),
+            self.assertRaisesMessage(ReceiptProcessingError, "Receipt scanning timed out."),
+        ):
+            run_ocr(image)
 
 
 class ExpenseReceiptTests(APITestCase):
